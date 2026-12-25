@@ -297,32 +297,41 @@
       const maxBarH = R * 0.56;
       const count = density;
 
-      // Subtle inner pulse ring
-      ctx.save();
+      // Subtle inner pulse ring (no expensive shadowBlur)
       ctx.beginPath();
       ctx.arc(0, 0, innerR + 2, 0, Math.PI * 2);
-      ctx.strokeStyle = rgbStr(palette.current[0], 0.35 + bass * 0.3);
-      ctx.lineWidth = 2;
-      if (glow > 0.1) {
-        ctx.shadowColor = rgbStr(palette.current[0], 0.8);
-        ctx.shadowBlur = 18 * glow;
-      }
+      ctx.strokeStyle = rgbStr(palette.current[0], 0.42 + bass * 0.32);
+      ctx.lineWidth = 2.2;
       ctx.stroke();
-      ctx.restore();
 
-      // Radial frequency bars mirrored nicely around the circle
+      // Radial frequency bars mirrored nicely around the circle (batched without per-bar shadowBlur)
       ctx.save();
       ctx.lineCap = 'round';
       const barWidth = Math.max(2.2, (2 * Math.PI * innerR) / count * 0.52);
-      ctx.lineWidth = barWidth;
-      if (glow > 0.1) {
-        ctx.shadowColor = rgbStr(palette.current[1], 0.72);
-        ctx.shadowBlur = 14 * glow;
+
+      // Soft outer glow pass (single wider low-alpha stroke — 10x faster than shadowBlur)
+      const half = Math.floor(count / 2);
+      if (glow > 0.12) {
+        ctx.lineWidth = barWidth * 2.4;
+        ctx.strokeStyle = rgbStr(palette.current[1], 0.16 * glow);
+        ctx.beginPath();
+        for (let i = 0; i < count; i++) {
+          const symIdx = i < half ? i : count - 1 - i;
+          const bandIdx = Math.min(63, Math.floor((symIdx / half) * 52));
+          const val = this.smoothBands[bandIdx];
+          const h = Math.max(3.5, Math.pow(clamp(val, 0, 1.25), 1.08) * maxBarH);
+          const angle = (i / count) * Math.PI * 2 - Math.PI / 2;
+          const cos = Math.cos(angle);
+          const sin = Math.sin(angle);
+          const r0 = innerR + 5;
+          ctx.moveTo(cos * r0, sin * r0);
+          ctx.lineTo(cos * (r0 + h), sin * (r0 + h));
+        }
+        ctx.stroke();
       }
 
-      const half = Math.floor(count / 2);
+      ctx.lineWidth = barWidth;
       for (let i = 0; i < count; i++) {
-        // Symmetric spectrum mapping (bass at bottom/top, highs wrap cleanly)
         const symIdx = i < half ? i : count - 1 - i;
         const bandIdx = Math.min(63, Math.floor((symIdx / half) * 52));
         const val = this.smoothBands[bandIdx];
@@ -336,7 +345,7 @@
         const r1 = r0 + h;
         const col = palette.sample(symIdx / half);
 
-        ctx.strokeStyle = rgbStr(col, 0.78 + clamp(val, 0, 1) * 0.22);
+        ctx.strokeStyle = rgbStr(col, 0.8 + clamp(val, 0, 1) * 0.2);
         ctx.beginPath();
         ctx.moveTo(cos * r0, sin * r0);
         ctx.lineTo(cos * r1, sin * r1);
@@ -512,43 +521,52 @@
       const step = width / count;
       const barW = Math.max(2.5, step * 0.62);
 
-      ctx.save();
-      if (glow > 0.1) {
-        ctx.shadowColor = rgbStr(palette.current[1], 0.65);
-        ctx.shadowBlur = 14 * glow;
-      }
+      // Single shared horizontal gradient (1 gradient instead of 64 per frame, 0 shadowBlur)
+      const grad = ctx.createLinearGradient(-width / 2, 0, width / 2, 0);
+      grad.addColorStop(0, rgbStr(palette.current[0], 0.96));
+      grad.addColorStop(0.5, rgbStr(palette.current[1], 0.96));
+      grad.addColorStop(1, rgbStr(palette.current[2], 0.96));
 
+      ctx.save();
+      ctx.fillStyle = grad;
+      ctx.beginPath();
       for (let i = 0; i < count; i++) {
         const idx = Math.floor((i / count) * 56);
         const val = clamp(this.smoothBands[idx], 0, 1.25);
-        const peak = clamp(this.peaks[idx], 0, 1.25);
         const h = Math.max(4, val * maxH);
         const x = -width / 2 + i * step + (step - barW) / 2;
-        const col = palette.sample(i / (count - 1));
-
-        const g = ctx.createLinearGradient(0, baseY - h, 0, baseY);
-        g.addColorStop(0, rgbStr(col, 0.98));
-        g.addColorStop(1, rgbStr(palette.current[0], 0.42));
-        ctx.fillStyle = g;
-        this._roundRect(ctx, x, baseY - h, barW, h, barW / 2);
-        ctx.fill();
-
-        // Floating peak dot
-        if (peak > 0.08) {
-          const py = baseY - peak * maxH - 4;
-          ctx.fillStyle = rgbStr(col, 0.85);
-          this._roundRect(ctx, x, py, barW, 2.5, 1.2);
-          ctx.fill();
-        }
-
-        // Soft feathered reflection below baseline
-        const reflH = h * 0.34;
-        const rg = ctx.createLinearGradient(0, baseY + 3, 0, baseY + 3 + reflH);
-        rg.addColorStop(0, rgbStr(col, 0.25));
-        rg.addColorStop(1, rgbStr(col, 0.0));
-        ctx.fillStyle = rg;
-        ctx.fillRect(x, baseY + 3, barW, reflH);
+        this._roundRectPath(ctx, x, baseY - h, barW, h, barW / 2);
       }
+      ctx.fill();
+
+      // Batched floating peak caps
+      ctx.fillStyle = 'rgba(255,255,255,0.82)';
+      ctx.beginPath();
+      for (let i = 0; i < count; i++) {
+        const idx = Math.floor((i / count) * 56);
+        const peak = clamp(this.peaks[idx], 0, 1.25);
+        if (peak > 0.08) {
+          const x = -width / 2 + i * step + (step - barW) / 2;
+          const py = baseY - peak * maxH - 4;
+          ctx.rect(x, py, barW, 2.5);
+        }
+      }
+      ctx.fill();
+
+      // Batched soft reflection
+      const reflGrad = ctx.createLinearGradient(0, baseY + 3, 0, baseY + maxH * 0.36);
+      reflGrad.addColorStop(0, rgbStr(palette.current[1], 0.24));
+      reflGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = reflGrad;
+      ctx.beginPath();
+      for (let i = 0; i < count; i++) {
+        const idx = Math.floor((i / count) * 56);
+        const val = clamp(this.smoothBands[idx], 0, 1.25);
+        const h = Math.max(4, val * maxH) * 0.34;
+        const x = -width / 2 + i * step + (step - barW) / 2;
+        ctx.rect(x, baseY + 3, barW, h);
+      }
+      ctx.fill();
       ctx.restore();
     }
 
@@ -559,12 +577,14 @@
       const step = width / count;
       const barW = Math.max(2.5, step * 0.58);
 
-      ctx.save();
-      if (glow > 0.1) {
-        ctx.shadowColor = rgbStr(palette.current[0], 0.72);
-        ctx.shadowBlur = 16 * glow;
-      }
+      const grad = ctx.createLinearGradient(-width / 2, 0, width / 2, 0);
+      grad.addColorStop(0, rgbStr(palette.current[0], 0.92));
+      grad.addColorStop(0.5, rgbStr(palette.current[1], 0.95));
+      grad.addColorStop(1, rgbStr(palette.current[2], 0.92));
 
+      ctx.save();
+      ctx.fillStyle = grad;
+      ctx.beginPath();
       const half = count / 2;
       for (let i = 0; i < count; i++) {
         const distFromCenter = Math.abs(i - half + 0.5) / half;
@@ -572,12 +592,9 @@
         const val = clamp(this.smoothBands[idx], 0, 1.25);
         const h = Math.max(3, val * maxH);
         const x = -width / 2 + i * step + (step - barW) / 2;
-        const col = palette.sample(i / (count - 1));
-
-        ctx.fillStyle = rgbStr(col, 0.88);
-        this._roundRect(ctx, x, -h, barW, h * 2, barW / 2);
-        ctx.fill();
+        this._roundRectPath(ctx, x, -h, barW, h * 2, barW / 2);
       }
+      ctx.fill();
       ctx.restore();
     }
 
@@ -616,13 +633,9 @@
         ctx.fillStyle = g;
         ctx.fill();
 
-        // Glowing top ribbon crest
-        ctx.strokeStyle = rgbStr(col, 0.72);
+        // Glowing top ribbon crest (no shadowBlur)
+        ctx.strokeStyle = rgbStr(col, 0.75);
         ctx.lineWidth = 2.0;
-        if (glow > 0.1) {
-          ctx.shadowColor = rgbStr(col, 0.85);
-          ctx.shadowBlur = 18 * glow;
-        }
         ctx.stroke();
       }
       ctx.restore();
@@ -658,10 +671,6 @@
         ctx.lineWidth = pass === 0 ? 3.2 : 1.6;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
-        if (glow > 0.1) {
-          ctx.shadowColor = rgbStr(palette.current[pass], 0.85);
-          ctx.shadowBlur = (pass === 0 ? 18 : 10) * glow;
-        }
         ctx.stroke();
       }
       ctx.restore();
@@ -702,10 +711,6 @@
         const r = p.size * (0.75 + bass * 0.9);
 
         ctx.fillStyle = rgbStr(col, clamp(alpha, 0, 1));
-        if (glow > 0.25) {
-          ctx.shadowColor = rgbStr(col, 0.85);
-          ctx.shadowBlur = 10 * glow;
-        }
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
@@ -713,9 +718,8 @@
       ctx.restore();
     }
 
-    _roundRect(ctx, x, y, w, h, r) {
+    _roundRectPath(ctx, x, y, w, h, r) {
       const rr = Math.min(r, w / 2, h / 2);
-      ctx.beginPath();
       ctx.moveTo(x + rr, y);
       ctx.arcTo(x + w, y, x + w, y + h, rr);
       ctx.arcTo(x + w, y + h, x, y + h, rr);

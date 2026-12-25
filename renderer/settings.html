@@ -1232,7 +1232,11 @@
     let lastTs = performance.now();
     function previewLoop(now) {
       requestAnimationFrame(previewLoop);
-      if (!settings) return;
+      if (!settings || document.hidden) return;
+      // Pause preview canvas when user is on another tab
+      const vizPane = document.getElementById('tab-visualizer');
+      if (!vizPane || !vizPane.classList.contains('active')) return;
+      if (now - lastTs < 30) return; // Cap preview at ~30 FPS so Settings stays ultra-light
       const dt = Math.min(0.1, (now - lastTs) / 1000);
       lastTs = now;
 

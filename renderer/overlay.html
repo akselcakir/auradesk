@@ -129,12 +129,10 @@
       gap: 13px;
       padding: 10px 16px;
       border-radius: 16px;
-      backdrop-filter: blur(14px);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.1);
       transition: background 0.3s ease, border-color 0.3s ease;
     }
     .np-card.no-box {
-      backdrop-filter: none;
       border-color: transparent;
       padding: 6px 10px;
     }
@@ -388,12 +386,15 @@
     let idleFactor = 1.0; // 1 = active, 0 = idle faded out
     let lastLyricSignature = '';
     let lastClockSec = -1;
+    let lastNpSig = '';
+    let lastDirtyRect = null;
 
     function resizeCanvas() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(window.innerWidth * dpr);
-      canvas.height = Math.floor(window.innerHeight * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // Keep 1x physical backing store for transparent wallpaper canvas to avoid GPU overfill
+      canvas.width = Math.max(1, window.innerWidth);
+      canvas.height = Math.max(1, window.innerHeight);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      lastDirtyRect = null;
       applyPositions();
     }
     window.addEventListener('resize', resizeCanvas);
@@ -444,29 +445,33 @@
       img.src = lastThumbStr;
     }
 
-    function renderNowPlayingDom() {
+    function renderNowPlayingDom(force) {
       if (!settings) return;
       const cfg = settings.nowPlaying;
       const hasMedia = !!(media && media.active);
       const show = cfg.enabled && (hasMedia || runtime.editMode);
 
       const fade = (settings.idle.enabled && settings.idle.hideNowPlaying && !runtime.editMode) ? idleFactor : 1;
-      nowPlayingWidget.style.opacity = show ? String((cfg.opacity ?? 0.95) * fade) : '0';
+      const opVal = show ? Math.round((cfg.opacity ?? 0.95) * fade * 100) / 100 : 0;
+      const glowRgb = cfg.albumGlow && albumImg ? rgbStr(palette.current[0], 0.28) : 'none';
+      const titleStr = hasMedia ? (media.title || 'Bilinmeyen Parça') : 'Müzik bekleniyor';
+      const artistStr = hasMedia ? (media.artist || '') : 'Spotify / YouTube aç';
+      const appStr = hasMedia && media.appId ? `${media.appId}${media.isPlaying ? '' : ' • Duraklatıldı'}` : '';
 
+      const sig = `${opVal}|${cfg.layout}|${cfg.backdrop}|${glowRgb}|${titleStr}|${artistStr}|${appStr}`;
+      if (!force && sig === lastNpSig) return;
+      lastNpSig = sig;
+
+      nowPlayingWidget.style.opacity = String(opVal);
       npCard.className = `np-card layout-${cfg.layout || 'compact'}${cfg.backdrop <= 0.02 ? ' no-box' : ''}`;
       npCard.style.background = cfg.backdrop > 0.02
-        ? `rgba(10, 12, 20, ${cfg.backdrop})`
+        ? `rgba(10, 12, 20, ${Math.min(0.85, cfg.backdrop + 0.22)})`
         : 'transparent';
+      npCard.style.boxShadow = glowRgb !== 'none' ? `0 8px 28px ${glowRgb}` : 'none';
 
-      if (cfg.albumGlow && albumImg) {
-        npCard.style.boxShadow = `0 8px 32px ${rgbStr(palette.current[0], 0.28)}`;
-      } else {
-        npCard.style.boxShadow = 'none';
-      }
-
-      npTitle.textContent = hasMedia ? (media.title || 'Bilinmeyen Parça') : 'Müzik bekleniyor';
-      npArtist.textContent = hasMedia ? (media.artist || '') : 'Spotify / YouTube aç';
-      npApp.textContent = hasMedia && media.appId ? `${media.appId}${media.isPlaying ? '' : ' • Duraklatıldı'}` : '';
+      npTitle.textContent = titleStr;
+      npArtist.textContent = artistStr;
+      npApp.textContent = appStr;
     }
 
     function renderClockDom(force) {
@@ -607,13 +612,22 @@
     // =========================================================================
 
     let lastTs = performance.now();
+    let silentRenderTicks = 0;
     function frame(now) {
       requestAnimationFrame(frame);
       if (!settings) return;
 
-      // Smart Sleep: skip heavy canvas work when desktop is covered by fullscreen/maximized app
       const isPaused = runtime.audioPaused && !runtime.editMode;
-      const fpsCap = isPaused ? 2 : (idleFactor < 0.05 && !runtime.editMode ? 15 : (settings.general.fpsCap || 60));
+      const hasSound = (latestAudio.rms || 0) > 0.002 || (latestAudio.peak || 0) > 0.005;
+      const playing = !!(media && media.isPlaying);
+
+      if (hasSound || playing || runtime.editMode) silentRenderTicks = 0;
+      else silentRenderTicks = Math.min(120, silentRenderTicks + 1);
+
+      // Adaptive FPS: 2 FPS when occluded, 15 FPS when silent/paused, user cap when active
+      const fpsCap = isPaused
+        ? 2
+        : (silentRenderTicks > 45 ? 15 : (settings.general.fpsCap || 60));
       const minInterval = 1000 / fpsCap;
       if (now - lastTs < minInterval * 0.92) return;
 
@@ -622,13 +636,23 @@
 
       const W = window.innerWidth;
       const H = window.innerHeight;
-      ctx.clearRect(0, 0, W, H);
 
-      if (isPaused) return;
+      if (isPaused) {
+        if (lastDirtyRect !== 'cleared') {
+          ctx.clearRect(0, 0, W, H);
+          lastDirtyRect = 'cleared';
+        }
+        return;
+      }
+
+      // Dirty-rect clear when screenGlow is OFF (dramatically cuts GPU memory bandwidth on 1080p!)
+      if (settings.theme.screenGlow || !lastDirtyRect || lastDirtyRect === 'cleared') {
+        ctx.clearRect(0, 0, W, H);
+      } else {
+        ctx.clearRect(lastDirtyRect.x, lastDirtyRect.y, lastDirtyRect.w, lastDirtyRect.h);
+      }
 
       // Ambient Idle tracking (Sakin Mod)
-      const hasSound = (latestAudio.rms || 0) > 0.0025 || (latestAudio.peak || 0) > 0.008;
-      const playing = !!(media && media.isPlaying);
       if (hasSound || playing || runtime.editMode) {
         lastActiveSoundTs = Date.now();
       }
@@ -651,6 +675,14 @@
           ctx.globalAlpha = alpha;
           const cx = settings.visualizer.x * W;
           const cy = settings.visualizer.y * H;
+          const scale = settings.visualizer.scale || 1.0;
+          const pad = Math.ceil(220 * scale);
+          lastDirtyRect = {
+            x: Math.max(0, Math.floor(cx - pad)),
+            y: Math.max(0, Math.floor(cy - pad)),
+            w: Math.min(W, pad * 2),
+            h: Math.min(H, pad * 2)
+          };
           visualizer.draw(
             ctx,
             settings.visualizer.style,
@@ -670,7 +702,7 @@
 
       drawScreenGlow(W, H, latestAudio.bass || 0);
       renderClockDom(false);
-      renderNowPlayingDom();
+      renderNowPlayingDom(false);
       renderLyricsDom();
     }
 

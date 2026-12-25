@@ -286,7 +286,12 @@ function handleHelperMessage(msg) {
     }
     broadcast('aura:runtime', getRuntimeSnapshot());
   } else if (msg.type === 'audio') {
-    broadcast('aura:audio', msg);
+    // Only send high-frequency audio frames to actually visible windows (skip hidden/minimized settings)
+    for (const win of [overlayWin, settingsWin, nightWin]) {
+      if (win && !win.isDestroyed() && win.webContents && win.isVisible() && !win.isMinimized()) {
+        win.webContents.send('aura:audio', msg);
+      }
+    }
   } else if (msg.type === 'media') {
     latestMedia = msg;
     broadcast('aura:media', msg);

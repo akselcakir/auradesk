@@ -395,9 +395,32 @@ namespace AuraDeskHelper
         // 2. WASAPI LOOPBACK AUDIO CAPTURE + FFT + PER-APP SESSION METERING
         // =========================================================================
 
+        // PID -> ProcessName cache so we NEVER call Process.GetProcessById 30 times/sec!
+        private static readonly Dictionary<uint, string> PidNameCache = new Dictionary<uint, string>();
+
+        private static string GetCachedProcessName(uint pid)
+        {
+            string name;
+            if (PidNameCache.TryGetValue(pid, out name)) return name;
+            try
+            {
+                using (Process p = Process.GetProcessById((int)pid))
+                {
+                    name = p.ProcessName ?? "";
+                }
+            }
+            catch
+            {
+                name = "";
+            }
+            if (PidNameCache.Count > 256) PidNameCache.Clear();
+            PidNameCache[pid] = name;
+            return name;
+        }
+
         private static void AudioLoop()
         {
-            const int FftSize = 2048;
+            const int FftSize = 1024;
             const int BandCount = 64;
             float[] ring = new float[FftSize];
             int ringPos = 0;
@@ -415,7 +438,9 @@ namespace AuraDeskHelper
             float avgBassEnergy = 0.05f;
             int sessionPollCounter = 0;
             int deviceCheckCounter = 0;
-            int appsEmitCounter = 0;
+            int appsEmitCounter = 999; // emit quickly on first poll
+            int silentFrames = 0;
+            StringBuilder sb = new StringBuilder(512);
 
             while (_running)
             {
@@ -622,15 +647,16 @@ namespace AuraDeskHelper
                             }
                         }
 
-                        // Poll per-app audio sessions ~15 times/sec
+                        // Poll per-app audio sessions only when needed (~6 Hz if filtering, else every ~3s for UI list)
                         sessionPollCounter++;
-                        if (sessionManager != null && sessionPollCounter >= 4)
+                        int pollInterval = (_appFilterMode != "all") ? 10 : 180;
+                        if (sessionManager != null && sessionPollCounter >= pollInterval)
                         {
                             sessionPollCounter = 0;
                             PollAudioSessions(sessionManager);
 
                             appsEmitCounter++;
-                            if (appsEmitCounter >= 25) // ~every 1.5s send active apps list
+                            if (_appFilterMode == "all" || appsEmitCounter >= 12)
                             {
                                 appsEmitCounter = 0;
                                 List<string> copy;
@@ -665,7 +691,9 @@ namespace AuraDeskHelper
                             catch { }
                         }
 
-                        double minFrameMs = 1000.0 / Math.Max(15, _targetFps);
+                        // Drop to 12 FPS when completely silent to save CPU
+                        int effectiveFps = (silentFrames > 40) ? Math.Min(12, _targetFps) : _targetFps;
+                        double minFrameMs = (1000.0 / Math.Max(10, effectiveFps)) - 2.0;
                         if (emitWatch.Elapsed.TotalMilliseconds >= minFrameMs)
                         {
                             emitWatch.Restart();
@@ -702,62 +730,87 @@ namespace AuraDeskHelper
                             }
                             float rms = (float)Math.Sqrt(sumSq / FftSize);
 
-                            Fft(real, imag);
+                            if (peak < 0.0005f) silentFrames = Math.Min(100, silentFrames + 1);
+                            else silentFrames = 0;
 
-                            int[] outBands = new int[BandCount];
                             float bass = 0f, mid = 0f, treble = 0f;
-                            int bassN = 0, midN = 0, trebN = 0;
+                            float beat = 0f;
 
-                            for (int b = 0; b < BandCount; b++)
+                            if (silentFrames > 45)
                             {
-                                double maxMag = 0.0;
-                                double avgMag = 0.0;
-                                int cnt = bandEnd[b] - bandStart[b] + 1;
-                                for (int k = bandStart[b]; k <= bandEnd[b]; k++)
+                                // Skip FFT completely during sustained silence
+                                for (int b = 0; b < BandCount; b++) smoothBands[b] = 0f;
+                            }
+                            else
+                            {
+                                Fft(real, imag);
+
+                                int bassN = 0, midN = 0, trebN = 0;
+                                for (int b = 0; b < BandCount; b++)
                                 {
-                                    double mag = Math.Sqrt(real[k] * real[k] + imag[k] * imag[k]) / (FftSize * 0.25);
-                                    if (mag > maxMag) maxMag = mag;
-                                    avgMag += mag;
+                                    double maxMag = 0.0;
+                                    double avgMag = 0.0;
+                                    int cnt = bandEnd[b] - bandStart[b] + 1;
+                                    for (int k = bandStart[b]; k <= bandEnd[b]; k++)
+                                    {
+                                        double mag = Math.Sqrt(real[k] * real[k] + imag[k] * imag[k]) / (FftSize * 0.25);
+                                        if (mag > maxMag) maxMag = mag;
+                                        avgMag += mag;
+                                    }
+                                    double val = (maxMag * 0.65 + (avgMag / cnt) * 0.35);
+
+                                    double tilt = 1.0 + (b / (double)BandCount) * 2.2;
+                                    double db = 20.0 * Math.Log10(val * tilt + 1e-6);
+                                    float norm = (float)Math.Max(0.0, Math.Min(1.0, (db + 54.0) / 50.0));
+
+                                    float prev = smoothBands[b];
+                                    float blended = norm > prev ? (prev * 0.25f + norm * 0.75f) : (prev * 0.68f + norm * 0.32f);
+                                    smoothBands[b] = blended;
+
+                                    if (b < 10) { bass += blended; bassN++; }
+                                    else if (b < 36) { mid += blended; midN++; }
+                                    else { treble += blended; trebN++; }
                                 }
-                                double val = (maxMag * 0.65 + (avgMag / cnt) * 0.35);
 
-                                // Gentle perceptual high-frequency tilt + dB compression
-                                double tilt = 1.0 + (b / (double)BandCount) * 2.2;
-                                double db = 20.0 * Math.Log10(val * tilt + 1e-6);
-                                float norm = (float)Math.Max(0.0, Math.Min(1.0, (db + 54.0) / 50.0));
+                                bass = bassN > 0 ? bass / bassN : 0f;
+                                mid = midN > 0 ? mid / midN : 0f;
+                                treble = trebN > 0 ? treble / trebN : 0f;
 
-                                // Asymmetric temporal smoothing for punchy attack, smooth decay
-                                float prev = smoothBands[b];
-                                float blended = norm > prev ? (prev * 0.25f + norm * 0.75f) : (prev * 0.68f + norm * 0.32f);
-                                smoothBands[b] = blended;
-                                outBands[b] = (int)Math.Round(blended * 1000f);
-
-                                if (b < 10) { bass += blended; bassN++; }
-                                else if (b < 36) { mid += blended; midN++; }
-                                else { treble += blended; trebN++; }
+                                smoothBass = smoothBass * 0.6f + bass * 0.4f;
+                                avgBassEnergy = avgBassEnergy * 0.96f + bass * 0.04f;
+                                beat = (bass > avgBassEnergy * 1.28f && bass > 0.22f) ? Math.Min(1f, (bass - avgBassEnergy) * 2.5f) : 0f;
                             }
 
-                            bass = bassN > 0 ? bass / bassN : 0f;
-                            mid = midN > 0 ? mid / midN : 0f;
-                            treble = trebN > 0 ? treble / trebN : 0f;
+                            // Fast zero-reflection JSON emission
+                            sb.Length = 0;
+                            sb.Append("{\"type\":\"audio\",\"b\":[");
+                            for (int b = 0; b < BandCount; b++)
+                            {
+                                if (b > 0) sb.Append(',');
+                                sb.Append((int)Math.Round(smoothBands[b] * 1000f));
+                            }
+                            sb.Append("],\"bass\":");
+                            sb.Append(bass.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+                            sb.Append(",\"mid\":");
+                            sb.Append(mid.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+                            sb.Append(",\"treble\":");
+                            sb.Append(treble.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+                            sb.Append(",\"rms\":");
+                            sb.Append(rms.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture));
+                            sb.Append(",\"peak\":");
+                            sb.Append(peak.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture));
+                            sb.Append(",\"beat\":");
+                            sb.Append(beat.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+                            sb.Append('}');
 
-                            smoothBass = smoothBass * 0.6f + bass * 0.4f;
-                            avgBassEnergy = avgBassEnergy * 0.96f + bass * 0.04f;
-                            float beat = (bass > avgBassEnergy * 1.28f && bass > 0.22f) ? Math.Min(1f, (bass - avgBassEnergy) * 2.5f) : 0f;
-
-                            Emit(new Dictionary<string, object> {
-                                { "type", "audio" },
-                                { "b", outBands },
-                                { "bass", Math.Round(bass, 3) },
-                                { "mid", Math.Round(mid, 3) },
-                                { "treble", Math.Round(treble, 3) },
-                                { "rms", Math.Round(rms, 4) },
-                                { "peak", Math.Round(peak, 4) },
-                                { "beat", Math.Round(beat, 3) }
-                            });
+                            lock (OutputLock)
+                            {
+                                Console.WriteLine(sb.ToString());
+                                Console.Out.Flush();
+                            }
                         }
 
-                        Thread.Sleep(8);
+                        Thread.Sleep(silentFrames > 40 ? 35 : 8);
                     }
                 }
                 catch (Exception ex)
@@ -810,16 +863,7 @@ namespace AuraDeskHelper
                         ctrl2.GetProcessId(out pid);
                         if (pid == 0) continue;
 
-                        string procName = "";
-                        try
-                        {
-                            using (Process p = Process.GetProcessById((int)pid))
-                            {
-                                procName = p.ProcessName;
-                            }
-                        }
-                        catch { continue; }
-
+                        string procName = GetCachedProcessName(pid);
                         if (string.IsNullOrEmpty(procName)) continue;
                         appNames.Add(procName);
 

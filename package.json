@@ -1,0 +1,16 @@
+{
+  "name": "auradesk",
+  "version": "1.0.0",
+  "description": "Personal Windows 10 transparent desktop music visualizer, synced lyrics, clock & night mode",
+  "main": "src/main.js",
+  "scripts": {
+    "build:native": "powershell -ExecutionPolicy Bypass -File native/build.ps1",
+    "start": "electron .",
+    "dev": "powershell -ExecutionPolicy Bypass -File native/build.ps1 && electron ."
+  },
+  "license": "MIT",
+  "dependencies": {},
+  "devDependencies": {
+    "electron": "^35.1.5"
+  }
+}

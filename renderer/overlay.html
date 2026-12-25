@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <title>AuraDesk Overlay</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent !important;
+      font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: #ffffff;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #mainCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    /* Widget anchor containers (centered on x, y normalized coords) */
+    .widget {
+      position: fixed;
+      transform: translate(-50%, -50%);
+      transition: opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+      will-change: transform, opacity;
+    }
+
+    body.edit-mode .widget {
+      pointer-events: auto;
+      cursor: grab;
+      outline: 1.5px dashed rgba(139, 92, 246, 0.85);
+      outline-offset: 8px;
+      border-radius: 16px;
+      background: rgba(15, 16, 28, 0.25);
+      transition: opacity 0.2s ease;
+    }
+    body.edit-mode .widget:active {
+      cursor: grabbing;
+      outline-color: #38bdf8;
+    }
+
+    .edit-tag {
+      display: none;
+      position: absolute;
+      top: -28px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(12, 14, 24, 0.92);
+      border: 1px solid rgba(139, 92, 246, 0.65);
+      color: #e9d5ff;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      padding: 3px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+    }
+    body.edit-mode .edit-tag { display: block; }
+
+    /* Visualizer virtual hit-box (visible only in edit mode) */
+    #vizHandle {
+      width: 240px;
+      height: 240px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* CLOCK WIDGET */
+    #clockWidget {
+      text-align: center;
+      text-shadow: 0 2px 18px rgba(0, 0, 0, 0.55);
+    }
+    .clock-minimal .clock-time {
+      font-size: 56px;
+      font-weight: 200;
+      letter-spacing: 0.04em;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+    .clock-digital .clock-time {
+      font-size: 54px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+    .clock-stacked .clock-time {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      font-size: 58px;
+      font-weight: 700;
+      line-height: 0.88;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+    }
+    .clock-date {
+      margin-top: 7px;
+      font-size: 13px;
+      font-weight: 400;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      opacity: 0.76;
+    }
+    .clock-sec {
+      font-size: 0.45em;
+      opacity: 0.72;
+      margin-left: 4px;
+      vertical-align: top;
+    }
+
+    /* NOW PLAYING WIDGET */
+    #nowPlayingWidget {
+      min-width: 220px;
+      max-width: 360px;
+    }
+    .np-card {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      padding: 10px 16px;
+      border-radius: 16px;
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      transition: background 0.3s ease, border-color 0.3s ease;
+    }
+    .np-card.no-box {
+      backdrop-filter: none;
+      border-color: transparent;
+      padding: 6px 10px;
+    }
+    .np-card.layout-centered {
+      flex-direction: column;
+      text-align: center;
+      gap: 8px;
+    }
+    .np-card.layout-cover .np-meta { display: none; }
+    .np-card.layout-text .np-art { display: none; }
+    .np-card.layout-text { text-align: center; justify-content: center; }
+
+    .np-art {
+      width: 48px;
+      height: 48px;
+      border-radius: 10px;
+      object-fit: cover;
+      flex-shrink: 0;
+      background: rgba(255, 255, 255, 0.08);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    }
+    .np-card.layout-centered .np-art { width: 64px; height: 64px; border-radius: 12px; }
+    .np-card.layout-cover .np-art { width: 84px; height: 84px; border-radius: 14px; }
+
+    .np-meta {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.65);
+    }
+    .np-title {
+      font-size: 15px;
+      font-weight: 650;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 240px;
+    }
+    .np-artist {
+      font-size: 12.5px;
+      font-weight: 450;
+      color: rgba(255, 255, 255, 0.72);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 240px;
+    }
+    .np-app {
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.46);
+      margin-top: 1px;
+    }
+
+    /* LYRICS WIDGET */
+    #lyricsWidget {
+      text-align: center;
+      padding: 8px 18px;
+    }
+    .lyric-line {
+      transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      text-shadow: 0 3px 22px rgba(0, 0, 0, 0.72), 0 0 28px rgba(0, 0, 0, 0.35);
+      line-height: 1.25;
+    }
+    .lyric-prev, .lyric-next {
+      font-size: 17px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.42);
+      margin: 4px 0;
+    }
+    .lyric-current {
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      color: #ffffff;
+    }
+    .lyric-style-kinetic .lyric-prev,
+    .lyric-style-kinetic .lyric-next {
+      display: none;
+    }
+    .lyric-style-kinetic .lyric-current {
+      font-size: 32px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .lyric-karaoke-wrap {
+      position: relative;
+      display: inline-block;
+    }
+    .lyric-karaoke-base {
+      color: rgba(255, 255, 255, 0.32);
+    }
+    .lyric-karaoke-fill {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      color: #ffffff;
+    }
+
+    /* EDIT MODE HUD */
+    #editHud {
+      display: none;
+      position: fixed;
+      top: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9999;
+      background: rgba(11, 12, 20, 0.92);
+      border: 1px solid rgba(139, 92, 246, 0.55);
+      backdrop-filter: blur(18px);
+      padding: 12px 18px;
+      border-radius: 16px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65);
+      align-items: center;
+      gap: 14px;
+      pointer-events: auto;
+    }
+    body.edit-mode #editHud { display: flex; }
+    .hud-text {
+      font-size: 13px;
+      color: #e4e4ef;
+    }
+    .hud-sub {
+      font-size: 11px;
+      color: #9ca3af;
+      margin-top: 2px;
+    }
+    .hud-btn {
+      border: none;
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+    .hud-btn:hover { opacity: 0.92; }
+    .hud-btn:active { transform: scale(0.97); }
+    .hud-btn-primary {
+      background: linear-gradient(135deg, #7c5cff, #38bdf8);
+      color: #ffffff;
+    }
+    .hud-btn-ghost {
+      background: rgba(255, 255, 255, 0.09);
+      color: #e5e7eb;
+    }
+
+    /* Snap guide lines in edit mode */
+    .guide-v, .guide-h {
+      display: none;
+      position: fixed;
+      pointer-events: none;
+      background: rgba(56, 189, 248, 0.55);
+      z-index: 9000;
+    }
+    .guide-v { top: 0; bottom: 0; left: 50%; width: 1px; }
+    .guide-h { left: 0; right: 0; top: 50%; height: 1px; }
+  </style>
+</head>
+<body>
+  <canvas id="mainCanvas"></canvas>
+
+  <div class="guide-v" id="guideV"></div>
+  <div class="guide-h" id="guideH"></div>
+
+  <!-- Edit Mode Top Bar -->
+  <div id="editHud">
+    <div>
+      <div class="hud-text">Konum Düzenleme Modu</div>
+      <div class="hud-sub">Bileşenleri sürükle • Üzerinde fare tekerleğiyle boyutlandır • Esc ile kilitle</div>
+    </div>
+    <button class="hud-btn hud-btn-ghost" id="btnResetPos">Sağ Üst Varsayılan</button>
+    <button class="hud-btn hud-btn-primary" id="btnLockEdit">Kilitle & Duvar Kağıdına Gönder</button>
+  </div>
+
+  <!-- Virtual drag handle for canvas visualizer -->
+  <div class="widget" id="vizHandle" data-key="visualizer">
+    <div class="edit-tag">Görselleştirici</div>
+  </div>
+
+  <!-- Clock Widget -->
+  <div class="widget" id="clockWidget" data-key="clock">
+    <div class="edit-tag">Saat</div>
+    <div id="clockInner"></div>
+  </div>
+
+  <!-- Now Playing Widget -->
+  <div class="widget" id="nowPlayingWidget" data-key="nowPlaying">
+    <div class="edit-tag">Çalan Şarkı</div>
+    <div class="np-card" id="npCard">
+      <img class="np-art" id="npArt" alt="" />
+      <div class="np-meta">
+        <div class="np-title" id="npTitle">Müzik bekleniyor</div>
+        <div class="np-artist" id="npArtist">Spotify, YouTube veya VLC aç</div>
+        <div class="np-app" id="npApp"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Synced Lyrics Widget -->
+  <div class="widget" id="lyricsWidget" data-key="lyrics">
+    <div class="edit-tag">Şarkı Sözleri</div>
+    <div id="lyricsInner"></div>
+  </div>
+
+  <script src="./engine.js"></script>
+  <script>
+    const {
+      PaletteController,
+      VisualizerRenderer,
+      extractPaletteFromImage,
+      getLyricState,
+      getClockParts,
+      rgbStr,
+      clamp
+    } = window.AuraEngine;
+
+    const canvas = document.getElementById('mainCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const vizHandle = document.getElementById('vizHandle');
+    const clockWidget = document.getElementById('clockWidget');
+    const clockInner = document.getElementById('clockInner');
+    const nowPlayingWidget = document.getElementById('nowPlayingWidget');
+    const npCard = document.getElementById('npCard');
+    const npArt = document.getElementById('npArt');
+    const npTitle = document.getElementById('npTitle');
+    const npArtist = document.getElementById('npArtist');
+    const npApp = document.getElementById('npApp');
+    const lyricsWidget = document.getElementById('lyricsWidget');
+    const lyricsInner = document.getElementById('lyricsInner');
+    const guideV = document.getElementById('guideV');
+    const guideH = document.getElementById('guideH');
+
+    const palette = new PaletteController();
+    const visualizer = new VisualizerRenderer();
+
+    let settings = null;
+    let media = { active: false };
+    let lyrics = { found: false, synced: false, lines: [] };
+    let runtime = { editMode: false, covered: false, audioPaused: false };
+    let latestAudio = { b: new Array(64).fill(0), bass: 0, mid: 0, treble: 0, rms: 0, peak: 0, beat: 0 };
+
+    let albumImg = null;
+    let lastThumbStr = '';
+    let lastActiveSoundTs = Date.now();
+    let idleFactor = 1.0; // 1 = active, 0 = idle faded out
+    let lastLyricSignature = '';
+    let lastClockSec = -1;
+
+    function resizeCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(window.innerWidth * dpr);
+      canvas.height = Math.floor(window.innerHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      applyPositions();
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    function applyPositions() {
+      if (!settings) return;
+      const W = window.innerWidth;
+      const H = window.innerHeight;
+
+      const place = (el, cfg) => {
+        el.style.left = `${cfg.x * W}px`;
+        el.style.top = `${cfg.y * H}px`;
+      };
+
+      place(vizHandle, settings.visualizer);
+      const vizBoxSize = Math.round(230 * (settings.visualizer.scale || 1));
+      vizHandle.style.width = `${vizBoxSize}px`;
+      vizHandle.style.height = `${vizBoxSize}px`;
+      vizHandle.style.display = settings.visualizer.enabled ? 'flex' : 'none';
+
+      place(clockWidget, settings.clock);
+      clockWidget.style.transform = `translate(-50%, -50%) scale(${settings.clock.scale || 1})`;
+
+      place(nowPlayingWidget, settings.nowPlaying);
+      nowPlayingWidget.style.transform = `translate(-50%, -50%) scale(${settings.nowPlaying.scale || 1})`;
+
+      place(lyricsWidget, settings.lyrics);
+      lyricsWidget.style.maxWidth = `${settings.lyrics.maxWidth || 760}px`;
+      lyricsWidget.style.transform = `translate(-50%, -50%) scale(${settings.lyrics.scale || 1})`;
+    }
+
+    function updateAlbumArt(thumbDataUrl) {
+      if (thumbDataUrl === lastThumbStr) return;
+      lastThumbStr = thumbDataUrl || '';
+      if (!lastThumbStr) {
+        albumImg = null;
+        palette.setAlbumPalette(null);
+        npArt.style.display = 'none';
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        albumImg = img;
+        palette.setAlbumPalette(extractPaletteFromImage(img));
+        npArt.src = lastThumbStr;
+        npArt.style.display = '';
+      };
+      img.src = lastThumbStr;
+    }
+
+    function renderNowPlayingDom() {
+      if (!settings) return;
+      const cfg = settings.nowPlaying;
+      const hasMedia = !!(media && media.active);
+      const show = cfg.enabled && (hasMedia || runtime.editMode);
+
+      const fade = (settings.idle.enabled && settings.idle.hideNowPlaying && !runtime.editMode) ? idleFactor : 1;
+      nowPlayingWidget.style.opacity = show ? String((cfg.opacity ?? 0.95) * fade) : '0';
+
+      npCard.className = `np-card layout-${cfg.layout || 'compact'}${cfg.backdrop <= 0.02 ? ' no-box' : ''}`;
+      npCard.style.background = cfg.backdrop > 0.02
+        ? `rgba(10, 12, 20, ${cfg.backdrop})`
+        : 'transparent';
+
+      if (cfg.albumGlow && albumImg) {
+        npCard.style.boxShadow = `0 8px 32px ${rgbStr(palette.current[0], 0.28)}`;
+      } else {
+        npCard.style.boxShadow = 'none';
+      }
+
+      npTitle.textContent = hasMedia ? (media.title || 'Bilinmeyen Parça') : 'Müzik bekleniyor';
+      npArtist.textContent = hasMedia ? (media.artist || '') : 'Spotify / YouTube aç';
+      npApp.textContent = hasMedia && media.appId ? `${media.appId}${media.isPlaying ? '' : ' • Duraklatıldı'}` : '';
+    }
+
+    function renderClockDom(force) {
+      if (!settings) return;
+      const cfg = settings.clock;
+      const parts = getClockParts(cfg.use24h);
+      const secKey = `${parts.hh}:${parts.mm}:${cfg.showSeconds ? parts.ss : ''}:${cfg.style}:${cfg.showDate}:${cfg.useThemeColor}:${cfg.glow}`;
+      if (!force && secKey === lastClockSec) return;
+      lastClockSec = secKey;
+
+      const fade = (settings.idle.enabled && !settings.idle.keepClock && !runtime.editMode) ? idleFactor : 1;
+      clockWidget.style.opacity = cfg.enabled ? String((cfg.opacity ?? 0.92) * fade) : '0';
+
+      const accent = cfg.useThemeColor ? rgbStr(palette.current[0], 1) : '#ffffff';
+      const glowShadow = cfg.glow > 0.05
+        ? `0 0 ${Math.round(24 * cfg.glow)}px ${rgbStr(palette.current[0], 0.55)}, 0 2px 14px rgba(0,0,0,0.6)`
+        : '0 2px 14px rgba(0,0,0,0.55)';
+
+      if (cfg.style === 'analog') {
+        const hDeg = ((parts.now.getHours() % 12) + parts.now.getMinutes() / 60) * 30;
+        const mDeg = (parts.now.getMinutes() + parts.now.getSeconds() / 60) * 6;
+        const sDeg = parts.now.getSeconds() * 6;
+        clockInner.className = 'clock-analog';
+        clockInner.innerHTML = `
+          <svg width="118" height="118" viewBox="0 0 120 120" style="filter: drop-shadow(${glowShadow});">
+            <circle cx="60" cy="60" r="54" fill="rgba(10,12,20,0.22)" stroke="${accent}" stroke-opacity="0.55" stroke-width="2"/>
+            ${[0,30,60,90,120,150,180,210,240,270,300,330].map(a =>
+              `<line x1="60" y1="11" x2="60" y2="${a % 90 === 0 ? 18 : 14}" stroke="${accent}" stroke-opacity="0.7" stroke-width="${a % 90 === 0 ? 2 : 1.2}" transform="rotate(${a} 60 60)"/>`
+            ).join('')}
+            <line x1="60" y1="60" x2="60" y2="30" stroke="${accent}" stroke-width="3.2" stroke-linecap="round" transform="rotate(${hDeg} 60 60)"/>
+            <line x1="60" y1="60" x2="60" y2="20" stroke="${accent}" stroke-width="2.2" stroke-linecap="round" transform="rotate(${mDeg} 60 60)"/>
+            ${cfg.showSeconds ? `<line x1="60" y1="68" x2="60" y2="17" stroke="${rgbStr(palette.current[1], 1)}" stroke-width="1.3" stroke-linecap="round" transform="rotate(${sDeg} 60 60)"/>` : ''}
+            <circle cx="60" cy="60" r="3.5" fill="${accent}"/>
+          </svg>
+          ${cfg.showDate ? `<div class="clock-date" style="color:${accent}">${parts.dateStr}</div>` : ''}
+        `;
+        return;
+      }
+
+      clockInner.className = `clock-${cfg.style || 'minimal'}`;
+      clockInner.style.color = accent;
+      clockInner.style.textShadow = glowShadow;
+
+      if (cfg.style === 'stacked') {
+        clockInner.innerHTML = `
+          <div class="clock-time"><span>${parts.hh}</span><span>${parts.mm}</span></div>
+          ${cfg.showDate ? `<div class="clock-date">${parts.dateStr}</div>` : ''}
+        `;
+      } else {
+        const secHtml = cfg.showSeconds ? `<span class="clock-sec">${parts.ss}</span>` : '';
+        const ampmHtml = !cfg.use24h ? `<span class="clock-sec">${parts.ampm}</span>` : '';
+        clockInner.innerHTML = `
+          <div class="clock-time">${parts.hh}:${parts.mm}${secHtml}${ampmHtml}</div>
+          ${cfg.showDate ? `<div class="clock-date">${parts.dateStr}</div>` : ''}
+        `;
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function renderLyricsDom() {
+      if (!settings) return;
+      const cfg = settings.lyrics;
+      const state = getLyricState(lyrics, media, cfg.offsetMs);
+
+      if (!cfg.enabled) {
+        lyricsWidget.style.opacity = '0';
+        return;
+      }
+
+      if (!state) {
+        if (runtime.editMode) {
+          lyricsWidget.style.opacity = String(cfg.opacity ?? 0.94);
+          lyricsInner.className = `lyric-style-${cfg.style || 'kinetic'}`;
+          lyricsInner.innerHTML = `<div class="lyric-line lyric-current">SENKRON ŞARKI SÖZLERİ</div>`;
+        } else {
+          lyricsWidget.style.opacity = '0';
+        }
+        return;
+      }
+
+      const fade = (settings.idle.enabled && settings.idle.hideLyrics && !runtime.editMode) ? idleFactor : 1;
+      lyricsWidget.style.opacity = String((cfg.opacity ?? 0.94) * fade);
+
+      const style = cfg.style || 'kinetic';
+      const pct = style === 'karaoke' ? Math.round(state.progress * 100) : 0;
+      const sig = `${style}|${state.index}|${state.current}|${pct}`;
+      if (sig === lastLyricSignature) return;
+      lastLyricSignature = sig;
+
+      lyricsInner.className = `lyric-style-${style}`;
+      if (style === 'karaoke') {
+        const safeCur = escapeHtml(state.current);
+        lyricsInner.innerHTML = `
+          ${state.prev ? `<div class="lyric-line lyric-prev">${escapeHtml(state.prev)}</div>` : ''}
+          <div class="lyric-line lyric-current">
+            <span class="lyric-karaoke-wrap">
+              <span class="lyric-karaoke-base">${safeCur}</span>
+              <span class="lyric-karaoke-fill" style="width:${pct}%; text-shadow: 0 0 20px ${rgbStr(palette.current[0], 0.85)}">${safeCur}</span>
+            </span>
+          </div>
+          ${state.next ? `<div class="lyric-line lyric-next">${escapeHtml(state.next)}</div>` : ''}
+        `;
+      } else {
+        lyricsInner.innerHTML = `
+          ${state.prev ? `<div class="lyric-line lyric-prev">${escapeHtml(state.prev)}</div>` : ''}
+          <div class="lyric-line lyric-current">${escapeHtml(state.current)}</div>
+          ${state.next ? `<div class="lyric-line lyric-next">${escapeHtml(state.next)}</div>` : ''}
+        `;
+      }
+    }
+
+    function drawScreenGlow(W, H, bass) {
+      if (!settings || !settings.theme.screenGlow) return;
+      const intensity = (settings.theme.screenGlowIntensity ?? 0.4) * (0.28 + bass * 0.9) * idleFactor;
+      if (intensity < 0.01) return;
+
+      const edge = Math.min(W, H) * 0.16;
+      const gBot = ctx.createLinearGradient(0, H, 0, H - edge);
+      gBot.addColorStop(0, rgbStr(palette.current[0], intensity * 0.65));
+      gBot.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gBot;
+      ctx.fillRect(0, H - edge, W, edge);
+
+      const gRight = ctx.createLinearGradient(W, 0, W - edge * 0.85, 0);
+      gRight.addColorStop(0, rgbStr(palette.current[1], intensity * 0.42));
+      gRight.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gRight;
+      ctx.fillRect(W - edge * 0.85, 0, edge * 0.85, H);
+    }
+
+    // =========================================================================
+    // MAIN ANIMATION LOOP
+    // =========================================================================
+
+    let lastTs = performance.now();
+    function frame(now) {
+      requestAnimationFrame(frame);
+      if (!settings) return;
+
+      // Smart Sleep: skip heavy canvas work when desktop is covered by fullscreen/maximized app
+      const isPaused = runtime.audioPaused && !runtime.editMode;
+      const fpsCap = isPaused ? 2 : (idleFactor < 0.05 && !runtime.editMode ? 15 : (settings.general.fpsCap || 60));
+      const minInterval = 1000 / fpsCap;
+      if (now - lastTs < minInterval * 0.92) return;
+
+      const dt = Math.min(0.1, (now - lastTs) / 1000);
+      lastTs = now;
+
+      const W = window.innerWidth;
+      const H = window.innerHeight;
+      ctx.clearRect(0, 0, W, H);
+
+      if (isPaused) return;
+
+      // Ambient Idle tracking (Sakin Mod)
+      const hasSound = (latestAudio.rms || 0) > 0.0025 || (latestAudio.peak || 0) > 0.008;
+      const playing = !!(media && media.isPlaying);
+      if (hasSound || playing || runtime.editMode) {
+        lastActiveSoundTs = Date.now();
+      }
+
+      const idleDelayMs = (settings.idle.delaySec || 4) * 1000;
+      const isIdle = settings.idle.enabled && !runtime.editMode && (Date.now() - lastActiveSoundTs > idleDelayMs);
+      const targetIdleFactor = isIdle ? 0.0 : 1.0;
+      idleFactor += (targetIdleFactor - idleFactor) * clamp(dt * 2.4, 0.02, 0.25);
+
+      palette.updateTarget(settings.theme);
+      palette.step(dt);
+
+      // Update & draw visualizer
+      visualizer.updateAudio(latestAudio, settings.visualizer, dt);
+      if (settings.visualizer.enabled) {
+        const vizFade = (settings.idle.enabled && settings.idle.hideVisualizer && !runtime.editMode) ? idleFactor : 1;
+        const alpha = (settings.visualizer.opacity ?? 0.95) * vizFade;
+        if (alpha > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          const cx = settings.visualizer.x * W;
+          const cy = settings.visualizer.y * H;
+          visualizer.draw(
+            ctx,
+            settings.visualizer.style,
+            cx,
+            cy,
+            96,
+            settings.visualizer,
+            latestAudio,
+            palette,
+            albumImg,
+            playing || hasSound,
+            dt
+          );
+          ctx.restore();
+        }
+      }
+
+      drawScreenGlow(W, H, latestAudio.bass || 0);
+      renderClockDom(false);
+      renderNowPlayingDom();
+      renderLyricsDom();
+    }
+
+    // =========================================================================
+    // INTERACTIVE DRAG & WHEEL-SCALE IN EDIT MODE
+    // =========================================================================
+
+    let dragTarget = null;
+    let dragOffsetX = 0;
+    let dragOffsetY = 0;
+
+    document.querySelectorAll('.widget').forEach((el) => {
+      el.addEventListener('mousedown', (e) => {
+        if (!runtime.editMode) return;
+        const key = el.dataset.key;
+        if (!key || !settings[key]) return;
+        dragTarget = key;
+        const W = window.innerWidth;
+        const H = window.innerHeight;
+        dragOffsetX = e.clientX - settings[key].x * W;
+        dragOffsetY = e.clientY - settings[key].y * H;
+        e.preventDefault();
+      });
+
+      el.addEventListener('wheel', (e) => {
+        if (!runtime.editMode) return;
+        const key = el.dataset.key;
+        if (!key || !settings[key]) return;
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.06 : -0.06;
+        const nextScale = Math.round(clamp((settings[key].scale || 1) + delta, 0.45, 2.2) * 100) / 100;
+        settings[key].scale = nextScale;
+        applyPositions();
+        window.aura.updateSettings({ [key]: { scale: nextScale } });
+      }, { passive: false });
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!dragTarget || !runtime.editMode) return;
+      const W = window.innerWidth;
+      const H = window.innerHeight;
+      let nx = clamp((e.clientX - dragOffsetX) / W, 0.04, 0.96);
+      let ny = clamp((e.clientY - dragOffsetY) / H, 0.04, 0.96);
+
+      // Gentle magnetic center snap
+      if (Math.abs(nx - 0.5) < 0.015) { nx = 0.5; guideV.style.display = 'block'; }
+      else guideV.style.display = 'none';
+      if (Math.abs(ny - 0.5) < 0.015) { ny = 0.5; guideH.style.display = 'block'; }
+      else guideH.style.display = 'none';
+
+      settings[dragTarget].x = Math.round(nx * 1000) / 1000;
+      settings[dragTarget].y = Math.round(ny * 1000) / 1000;
+      applyPositions();
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (!dragTarget) return;
+      const key = dragTarget;
+      dragTarget = null;
+      guideV.style.display = 'none';
+      guideH.style.display = 'none';
+      window.aura.updateSettings({
+        [key]: { x: settings[key].x, y: settings[key].y }
+      });
+    });
+
+    document.getElementById('btnLockEdit').addEventListener('click', () => {
+      window.aura.setEditMode(false);
+    });
+
+    document.getElementById('btnResetPos').addEventListener('click', () => {
+      window.aura.updateSettings({
+        clock: { x: 0.85, y: 0.10, scale: 1.0 },
+        visualizer: { x: 0.85, y: 0.30, scale: 1.0 },
+        nowPlaying: { x: 0.85, y: 0.49, scale: 1.0 },
+        lyrics: { x: 0.50, y: 0.85, scale: 1.0 }
+      });
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && runtime.editMode) {
+        window.aura.setEditMode(false);
+      }
+    });
+
+    // =========================================================================
+    // IPC SUBSCRIPTIONS
+    // =========================================================================
+
+    function applyRuntimeState(rt) {
+      runtime = rt || runtime;
+      document.body.classList.toggle('edit-mode', !!runtime.editMode);
+      resizeCanvas();
+      renderClockDom(true);
+      renderNowPlayingDom();
+      renderLyricsDom();
+    }
+
+    async function init() {
+      const state = await window.aura.getInitialState();
+      settings = state.settings;
+      media = state.media || { active: false };
+      lyrics = state.lyrics || { found: false };
+      updateAlbumArt(media.thumbnail);
+      applyRuntimeState(state.runtime);
+      resizeCanvas();
+      renderClockDom(true);
+      renderNowPlayingDom();
+      renderLyricsDom();
+
+      window.aura.onAudio((a) => { latestAudio = a; });
+      window.aura.onMedia((m) => {
+        media = m || { active: false };
+        updateAlbumArt(media.thumbnail);
+        renderNowPlayingDom();
+      });
+      window.aura.onLyrics((l) => {
+        lyrics = l || { found: false };
+        lastLyricSignature = '';
+        renderLyricsDom();
+      });
+      window.aura.onSettings((s) => {
+        settings = s;
+        applyPositions();
+        renderClockDom(true);
+        renderNowPlayingDom();
+        renderLyricsDom();
+      });
+      window.aura.onRuntime((rt) => applyRuntimeState(rt));
+
+      requestAnimationFrame(frame);
+    }
+
+    init();
+  </script>
+</body>
+</html>

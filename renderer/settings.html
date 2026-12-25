@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <title>AuraDesk — Ayarlar</title>
+  <style>
+    :root {
+      --bg: #090a0f;
+      --panel: #10121a;
+      --card: #151823;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-hi: rgba(139, 92, 246, 0.55);
+      --text: #f3f4f8;
+      --muted: #9399ad;
+      --accent: #8b5cf6;
+      --accent2: #38bdf8;
+      --danger: #ef4444;
+      --ok: #34d399;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 232px 1fr;
+      height: 100vh;
+    }
+
+    /* SIDEBAR */
+    .sidebar {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 18px 14px;
+      gap: 6px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 8px 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 8px;
+    }
+    .brand-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #38bdf8, #8b5cf6 65%, #ec4899);
+      box-shadow: 0 0 18px rgba(139, 92, 246, 0.55);
+      flex-shrink: 0;
+    }
+    .brand-title { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+    .brand-sub { font-size: 11px; color: var(--muted); }
+
+    .nav-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 550;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.15s ease;
+    }
+    .nav-btn:hover { background: rgba(255, 255, 255, 0.04); color: var(--text); }
+    .nav-btn.active {
+      background: rgba(139, 92, 246, 0.14);
+      border-color: rgba(139, 92, 246, 0.35);
+      color: #ffffff;
+    }
+
+    .sidebar-spacer { flex: 1; }
+
+    .quick-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .status-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--muted);
+      padding: 8px 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--ok);
+      box-shadow: 0 0 8px var(--ok);
+      flex-shrink: 0;
+    }
+    .dot.warn { background: #f59e0b; box-shadow: 0 0 8px #f59e0b; }
+
+    /* MAIN CONTENT */
+    .main {
+      overflow-y: auto;
+      padding: 24px 28px 36px;
+    }
+    .main::-webkit-scrollbar { width: 8px; }
+    .main::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 4px; }
+
+    .tab-pane { display: none; flex-direction: column; gap: 18px; max-width: 780px; }
+    .tab-pane.active { display: flex; }
+
+    .page-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .page-title { font-size: 21px; font-weight: 700; letter-spacing: -0.02em; }
+    .page-sub { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+
+    /* CARDS */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .card-title { font-size: 14px; font-weight: 650; }
+    .card-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    /* LIVE PREVIEW BOX */
+    .preview-box {
+      position: relative;
+      height: 200px;
+      border-radius: 14px;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 22% 25%, rgba(56, 189, 248, 0.14), transparent 55%),
+        radial-gradient(circle at 78% 72%, rgba(139, 92, 246, 0.18), transparent 58%),
+        linear-gradient(145deg, #0b0e18, #07080f);
+      border: 1px solid var(--border);
+    }
+    #previewCanvas { width: 100%; height: 100%; display: block; }
+    .preview-badge {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      font-size: 11px;
+      color: rgba(255,255,255,0.72);
+      background: rgba(0,0,0,0.45);
+      border: 1px solid rgba(255,255,255,0.08);
+      padding: 4px 10px;
+      border-radius: 999px;
+      backdrop-filter: blur(8px);
+    }
+    .preview-media {
+      position: absolute;
+      bottom: 10px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      color: rgba(255,255,255,0.82);
+    }
+
+    /* CONTROLS */
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .row-col {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .label { font-size: 13px; color: #e2e5ef; font-weight: 500; }
+    .label-sub { font-size: 11.5px; color: var(--muted); }
+    .val-tag { font-size: 12px; color: var(--accent2); font-variant-numeric: tabular-nums; font-weight: 600; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+
+    /* STYLE CHIPS */
+    .chip {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      color: #d6dae8;
+      padding: 10px 10px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 550;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.14s ease;
+    }
+    .chip:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+    .chip.active {
+      background: rgba(139, 92, 246, 0.2);
+      border-color: var(--accent);
+      color: #ffffff;
+      box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.35);
+    }
+
+    /* THEME SWATCHES */
+    .swatch-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .swatch {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid var(--border);
+      color: #e5e7eb;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .swatch.active { border-color: #fff; background: rgba(255,255,255,0.12); }
+    .swatch-dot { width: 13px; height: 13px; border-radius: 50%; }
+
+    /* TOGGLE SWITCH */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 42px;
+      height: 23px;
+      flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .slider::before {
+      content: '';
+      position: absolute;
+      height: 17px;
+      width: 17px;
+      left: 3px;
+      bottom: 3px;
+      background: #ffffff;
+      border-radius: 50%;
+      transition: 0.2s;
+    }
+    .switch input:checked + .slider {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+    }
+    .switch input:checked + .slider::before { transform: translateX(19px); }
+
+    /* RANGE SLIDER */
+    input[type='range'] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.13);
+      outline: none;
+    }
+    input[type='range']::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 2px solid var(--accent);
+      cursor: pointer;
+    }
+
+    select, input[type='text'] {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 11px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      outline: none;
+    }
+    select option { background: #131622; color: #fff; }
+    select:focus, input[type='text']:focus { border-color: var(--accent); }
+
+    /* BUTTONS */
+    .btn {
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.06);
+      color: #ffffff;
+      padding: 9px 14px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { background: rgba(255, 255, 255, 0.12); }
+    .btn-primary {
+      background: linear-gradient(135deg, #7c5cff, #38bdf8);
+      border-color: transparent;
+    }
+    .btn-primary:hover { opacity: 0.92; }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+    }
+    .btn-danger:hover { background: rgba(239, 68, 68, 0.25); }
+    .btn-sm { padding: 6px 10px; font-size: 11.5px; }
+
+    /* VU METER */
+    .vu-track {
+      height: 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+    .vu-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #34d399, #38bdf8, #8b5cf6, #ec4899);
+      transition: width 0.05s linear;
+    }
+
+    .kbd {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid var(--border);
+      font-family: Consolas, monospace;
+      font-size: 11.5px;
+      color: #e5e7eb;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-dot"></div>
+        <div>
+          <div class="brand-title">AuraDesk</div>
+          <div class="brand-sub">Masaüstü Stüdyosu</div>
+        </div>
+      </div>
+
+      <button class="nav-btn active" data-tab="visualizer">✨ Görselleştirici & Renk</button>
+      <button class="nav-btn" data-tab="widgets">🕒 Saat, Şarkı & Sözler</button>
+      <button class="nav-btn" data-tab="modes">🌙 Sakin & Gece Modu</button>
+      <button class="nav-btn" data-tab="audio">🎧 Ses & Uygulama Filtresi</button>
+      <button class="nav-btn" data-tab="system">⚙️ Sistem & Performans</button>
+
+      <div class="sidebar-spacer"></div>
+
+      <div class="quick-actions">
+        <button class="btn btn-primary" id="btnEditLayout">✋ Masaüstünde Sürükle</button>
+        <button class="btn" id="btnNightMode">🌙 Gece Modu (Ctrl+Alt+F)</button>
+        <button class="btn" id="btnToggleVis">👁️ Göster / Gizle</button>
+        <div class="status-pill" id="statusPill">
+          <span class="dot" id="statusDot"></span>
+          <span id="statusText">Bağlanıyor...</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN PANELS -->
+    <main class="main">
+      <!-- TAB 1: VISUALIZER & THEME -->
+      <section class="tab-pane active" id="tab-visualizer">
+        <div class="page-header">
+          <div>
+            <div class="page-title">Görselleştirici & Tema</div>
+            <div class="page-sub">Tüm değişiklikler duvar kağıdına anında uygulanır.</div>
+          </div>
+          <label class="switch" title="Görselleştiriciyi aç/kapat">
+            <input type="checkbox" id="viz_enabled" />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="preview-box">
+          <canvas id="previewCanvas"></canvas>
+          <div class="preview-badge" id="previewBadge">Canlı Önizleme</div>
+          <div class="preview-media">
+            <span id="previewTrack">Müzik bekleniyor...</span>
+            <div style="display:flex; gap:6px;">
+              <button class="btn btn-sm" id="mcPrev">⏮</button>
+              <button class="btn btn-sm" id="mcPlay">⏯</button>
+              <button class="btn btn-sm" id="mcNext">⏭</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Görselleştirici Stili</div>
+              <div class="card-desc">Ring (albüm kapaklı) ve Vinyl (dönen plak) dahil 7 farklı görünüm.</div>
+            </div>
+          </div>
+          <div class="grid-4" id="vizStyleGrid">
+            <button class="chip" data-style="ring">Ring (Halka)</button>
+            <button class="chip" data-style="vinyl">Vinyl (Plak)</button>
+            <button class="chip" data-style="bars">Bars</button>
+            <button class="chip" data-style="mirror">Mirror</button>
+            <button class="chip" data-style="aurora">Aurora</button>
+            <button class="chip" data-style="waveform">Waveform</button>
+            <button class="chip" data-style="particles">Particles</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Renk & Albüm Uyumu (Mood Sync)</div>
+              <div class="card-desc">Çalan şarkının albüm kapağından renkleri otomatik çıkarıp temayı yumuşakça değiştirir.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="theme_moodSync" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="swatch-row" id="themeSwatches">
+            <button class="swatch" data-preset="nebula"><span class="swatch-dot" style="background:linear-gradient(135deg,#8b5cf6,#38bdf8)"></span>Nebula</button>
+            <button class="swatch" data-preset="ember"><span class="swatch-dot" style="background:linear-gradient(135deg,#fb923c,#ef4444)"></span>Ember</button>
+            <button class="swatch" data-preset="mint"><span class="swatch-dot" style="background:linear-gradient(135deg,#34d399,#38bdf8)"></span>Mint</button>
+            <button class="swatch" data-preset="ice"><span class="swatch-dot" style="background:linear-gradient(135deg,#bae6fd,#60a5fa)"></span>Ice</button>
+            <button class="swatch" data-preset="sunset"><span class="swatch-dot" style="background:linear-gradient(135deg,#fbbf24,#c026d3)"></span>Sunset</button>
+            <button class="swatch" data-preset="mono"><span class="swatch-dot" style="background:linear-gradient(135deg,#f5f5fa,#9ca3af)"></span>Mono</button>
+            <label class="swatch" data-preset="custom" style="gap:6px;">
+              <input type="color" id="theme_customColor" style="width:18px;height:18px;border:none;background:none;cursor:pointer;" />
+              Özel
+            </label>
+          </div>
+          <div class="row" style="padding-top:4px; border-top:1px solid var(--border);">
+            <div>
+              <div class="label">Ekran Kenar Işığı (Screen Glow)</div>
+              <div class="label-sub">Ekranın alt ve sağ kenarına müziğe tepki veren hafif ortam ışığı ekler.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="theme_screenGlow" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="row-col" id="screenGlowRow">
+            <div class="row"><span class="label">Kenar Işığı Şiddeti</span><span class="val-tag" id="val_screenGlowIntensity">40%</span></div>
+            <input type="range" id="theme_screenGlowIntensity" min="0.1" max="0.9" step="0.05" />
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">İnce Ayarlar & Konum</div>
+          <div class="grid-2">
+            <div class="row-col">
+              <div class="row"><span class="label">Boyut (Scale)</span><span class="val-tag" id="val_viz_scale">1.00×</span></div>
+              <input type="range" id="viz_scale" min="0.5" max="2.0" step="0.05" />
+            </div>
+            <div class="row-col">
+              <div class="row"><span class="label">Opaklık</span><span class="val-tag" id="val_viz_opacity">95%</span></div>
+              <input type="range" id="viz_opacity" min="0.15" max="1.0" step="0.05" />
+            </div>
+            <div class="row-col">
+              <div class="row"><span class="label">Ses Hassasiyeti</span><span class="val-tag" id="val_viz_sensitivity">1.25</span></div>
+              <input type="range" id="viz_sensitivity" min="0.4" max="2.5" step="0.05" />
+            </div>
+            <div class="row-col">
+              <div class="row"><span class="label">Yumuşatma</span><span class="val-tag" id="val_viz_smoothing">55%</span></div>
+              <input type="range" id="viz_smoothing" min="0.1" max="0.9" step="0.05" />
+            </div>
+            <div class="row-col">
+              <div class="row"><span class="label">Çubuk Yoğunluğu</span><span class="val-tag" id="val_viz_density">56</span></div>
+              <input type="range" id="viz_density" min="24" max="64" step="4" />
+            </div>
+            <div class="row-col">
+              <div class="row"><span class="label">Parıltı (Glow)</span><span class="val-tag" id="val_viz_glow">78%</span></div>
+              <input type="range" id="viz_glow" min="0" max="1" step="0.05" />
+            </div>
+            <div class="row-col">
+              <div class="row"><span class="label">Arka Plan Gölgesi (0 = Tam Transparan)</span><span class="val-tag" id="val_viz_backdrop">0%</span></div>
+              <input type="range" id="viz_backdrop" min="0" max="0.7" step="0.05" />
+            </div>
+            <div class="row" style="align-self:center;">
+              <span class="label">Ring İçinde Albüm Kapağı</span>
+              <label class="switch">
+                <input type="checkbox" id="viz_showAlbumArt" />
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <div style="border-top:1px solid var(--border); padding-top:12px; display:flex; flex-direction:column; gap:10px;">
+            <div class="row">
+              <span class="label">Gösterilecek Ekran</span>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;" id="quickMonitorBtns"></div>
+            </div>
+            <div class="row">
+              <span class="label">Hızlı Yerleşim Şablonları</span>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button class="btn btn-sm" id="presetTopRight">Sağ Üst</button>
+                <button class="btn btn-sm" id="presetCenter">Orta</button>
+                <button class="btn btn-sm" id="presetTopLeft">Sol Üst</button>
+                <button class="btn btn-sm" id="presetBottomRight">Sağ Alt</button>
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="row-col">
+                <div class="row"><span class="label">Yatay Konum (X)</span><span class="val-tag" id="val_viz_x">85%</span></div>
+                <input type="range" id="viz_x" min="0.06" max="0.94" step="0.01" />
+              </div>
+              <div class="row-col">
+                <div class="row"><span class="label">Dikey Konum (Y)</span><span class="val-tag" id="val_viz_y">30%</span></div>
+                <input type="range" id="viz_y" min="0.08" max="0.92" step="0.01" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: CLOCK, NOW PLAYING & LYRICS -->
+      <section class="tab-pane" id="tab-widgets">
+        <div class="page-header">
+          <div>
+            <div class="page-title">Saat, Çalan Şarkı & Şarkı Sözleri</div>
+            <div class="page-sub">Her bileşeni bağımsız aç/kapat, stilini seç ve konumunu ayarla.</div>
+          </div>
+        </div>
+
+        <!-- CLOCK -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Masaüstü Saati</div>
+              <div class="card-desc">Müzik durduğunda bile duvar kağıdında şık ve sade görünür.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="clock_enabled" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="grid-4" id="clockStyleGrid">
+            <button class="chip" data-cstyle="minimal">Minimal</button>
+            <button class="chip" data-cstyle="digital">Dijital</button>
+            <button class="chip" data-cstyle="stacked">Yığılmış</button>
+            <button class="chip" data-cstyle="analog">Analog</button>
+          </div>
+          <div class="grid-2">
+            <div class="row"><span class="label">24 Saat Biçimi</span><label class="switch"><input type="checkbox" id="clock_use24h" /><span class="slider"></span></label></div>
+            <div class="row"><span class="label">Saniye Göster</span><label class="switch"><input type="checkbox" id="clock_showSeconds" /><span class="slider"></span></label></div>
+            <div class="row"><span class="label">Tarih Göster</span><label class="switch"><input type="checkbox" id="clock_showDate" /><span class="slider"></span></label></div>
+            <div class="row"><span class="label">Tema / Albüm Rengini Kullan</span><label class="switch"><input type="checkbox" id="clock_useThemeColor" /><span class="slider"></span></label></div>
+            <div class="row-col">
+              <div class="row"><span class="label">Saat Boyutu</span><span class="val-tag" id="val_clock_scale">1.00×</span></div>
+              <input type="range" id="clock_scale" min="0.5" max="1.8" step="0.05" />
+            </div>
+            <div class="row-col">
+              <div class="row"><span class="label">Saat Opaklığı</span><span class="val-tag" id="val_clock_opacity">92%</span></div>
+              <input type="range" id="clock_opacity" min="0.2" max="1.0" step="0.05" />
+            </div>
+            <div class="row-col">
+              <div class="row"><span class="label">Saat Yatay (X)</span><span class="val-tag" id="val_clock_x">85%</span></div>
+              <input type="range" id="clock_x" min="0.06" max="0.94" step="0.01" />
+            </div>
+            <div class="row-col">
+              <div class="row"><span class="label">Saat Dikey (Y)</span><span class="val-tag" id="val_clock_y">10%</span></div>
+              <input type="range" id="clock_y" min="0.06" max="0.94" step="0.01" />
+            </div>
+          </div>
+        </div>
+
+        <!-- NOW PLAYING -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Çalan Şarkı (Now Playing)</div>
+              <div class="card-desc">Spotify, YouTube, Apple Music, VLC — hesap girişi olmadan Windows SMTC'den otomatik okunur.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="np_enabled" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="grid-4" id="npLayoutGrid">
+            <button class="chip" data-nplayout="compact">Kompakt</button>
+            <button class="chip" data-nplayout="centered">Ortalanmış</button>
+            <button class="chip" data-nplayout="cover">Sadece Kapak</button>
+            <button class="chip" data-nplayout="text">Sadece Yazı</button>
+          </div>
+          <div class="grid-2">
+            <div class="row-col">
+              <div class="row"><span class="label">Boyut</span><span class="val-tag" id="val_np_scale">1.00×</span></div>
+              <input type="range" id="np_scale" min="0.6" max="1.6" step="0.05" />
+            </div>
+            <div class="row-col">
+              <div class="row"><span class="label">Kart Arka Planı (0 = Kutusuz)</span><span class="val-tag" id="val_np_backdrop">22%</span></div>
+              <input type="range" id="np_backdrop" min="0" max="0.7" step="0.02" />
+            </div>
+            <div class="row-col">
+              <div class="row"><span class="label">Konum X</span><span class="val-tag" id="val_np_x">85%</span></div>
+              <input type="range" id="np_x" min="0.06" max="0.94" step="0.01" />
+            </div>
+            <div class="row-col">
+              <div class="row"><span class="label">Konum Y</span><span class="val-tag" id="val_np_y">49%</span></div>
+              <input type="range" id="np_y" min="0.06" max="0.94" step="0.01" />
+            </div>
+          </div>
+          <div class="row">
+            <span class="label">Albüm Kapağı Renk Parıltısı</span>
+            <label class="switch"><input type="checkbox" id="np_albumGlow" /><span class="slider"></span></label>
+          </div>
+        </div>
+
+        <!-- SYNCED LYRICS -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Senkron Şarkı Sözleri</div>
+              <div class="card-desc">Zaman damgalı şarkı sözleri LRCLIB'den çekilir ve bir kez indirilen şarkılar çevrimdışı önbellekten anında açılır.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="lyrics_enabled" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="grid-3" id="lyricsStyleGrid">
+            <button class="chip" data-lstyle="kinetic">Kinetik (Büyük Odak)</button>
+            <button class="chip" data-lstyle="stack">Yığın (Önceki/Sonraki)</button>
+            <button class="chip" data-lstyle="karaoke">Karaoke Dolgu</button>
+          </div>
+          <div class="grid-2">
+            <div class="row-col">
+              <div class="row"><span class="label">Söz Boyutu</span><span class="val-tag" id="val_lyrics_scale">1.00×</span></div>
+              <input type="range" id="lyrics_scale" min="0.6" max="1.6" step="0.05" />
+            </div>
+            <div class="row-col">
+              <div class="row"><span class="label">Zamanlama Kaydırma (Offset)</span><span class="val-tag" id="val_lyrics_offset">0 ms</span></div>
+              <input type="range" id="lyrics_offsetMs" min="-2000" max="2000" step="100" />
+            </div>
+            <div class="row-col">
+              <div class="row"><span class="label">Konum X</span><span class="val-tag" id="val_lyrics_x">50%</span></div>
+              <input type="range" id="lyrics_x" min="0.1" max="0.9" step="0.01" />
+            </div>
+            <div class="row-col">
+              <div class="row"><span class="label">Konum Y</span><span class="val-tag" id="val_lyrics_y">85%</span></div>
+              <input type="range" id="lyrics_y" min="0.1" max="0.94" step="0.01" />
+            </div>
+          </div>
+          <div class="row">
+            <div>
+              <div class="label">Çevrimiçi Söz Ara</div>
+              <div class="label-sub">Kapatırsan yalnızca önceden önbelleğe alınan sözler gösterilir, internete çıkılmaz.</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="lyrics_fetchOnline" /><span class="slider"></span></label>
+          </div>
+          <div class="row">
+            <span class="label-sub" id="lyricsStatus">Söz durumu: bekleniyor</span>
+            <button class="btn btn-sm" id="btnClearLyrics">Önbelleği Temizle</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: IDLE & NIGHT MODE -->
+      <section class="tab-pane" id="tab-modes">
+        <div class="page-header">
+          <div>
+            <div class="page-title">Sakin Mod & Tam Ekran Gece Modu</div>
+            <div class="page-sub">Müzik durduğunda masaüstünün nasıl davranacağını ve tam ekran görünümünü özelleştir.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Sakin Mod (Ambient Idle)</div>
+              <div class="card-desc">Müzik durduğunda görselleştirici ve sözler yumuşakça gizlenir, yalnızca saat kalır; play'e basınca yeniden canlanır.</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="idle_enabled" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="row-col">
+            <div class="row"><span class="label">Sakin Moda Geçiş Süresi</span><span class="val-tag" id="val_idle_delaySec">4 sn</span></div>
+            <input type="range" id="idle_delaySec" min="2" max="15" step="1" />
+          </div>
+          <div class="grid-2">
+            <div class="row"><span class="label">Görselleştiriciyi Gizle</span><label class="switch"><input type="checkbox" id="idle_hideVisualizer" /><span class="slider"></span></label></div>
+            <div class="row"><span class="label">Çalan Şarkıyı Gizle</span><label class="switch"><input type="checkbox" id="idle_hideNowPlaying" /><span class="slider"></span></label></div>
+            <div class="row"><span class="label">Şarkı Sözlerini Gizle</span><label class="switch"><input type="checkbox" id="idle_hideLyrics" /><span class="slider"></span></label></div>
+            <div class="row"><span class="label">Saati Her Zaman Göster</span><label class="switch"><input type="checkbox" id="idle_keepClock" /><span class="slider"></span></label></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Tam Ekran Gece Modu</div>
+              <div class="card-desc">İstediğin zaman <span class="kbd">Ctrl + Alt + F</span> ile açıp kapatabilirsin.</div>
+            </div>
+            <button class="btn btn-primary btn-sm" id="btnOpenNight2">Şimdi Aç</button>
+          </div>
+          <div class="row">
+            <span class="label">Gece Modu Görselleştirici Stili</span>
+            <select id="night_style">
+              <option value="vinyl">Vinyl (Dönen Plak)</option>
+              <option value="ring">Ring (Albüm Kapaklı Halka)</option>
+              <option value="sync">Masaüstüyle Aynı</option>
+              <option value="bars">Bars</option>
+              <option value="mirror">Mirror</option>
+              <option value="aurora">Aurora</option>
+              <option value="waveform">Waveform</option>
+              <option value="particles">Particles</option>
+            </select>
+          </div>
+          <div class="row"><span class="label">Bulanık Hareketli Albüm Işığı</span><label class="switch"><input type="checkbox" id="night_ambientBackdrop" /><span class="slider"></span></label></div>
+          <div class="row"><span class="label">Şarkı Sözlerini Göster</span><label class="switch"><input type="checkbox" id="night_showLyrics" /><span class="slider"></span></label></div>
+          <div class="row"><span class="label">Saati Göster</span><label class="switch"><input type="checkbox" id="night_showClock" /><span class="slider"></span></label></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: AUDIO & APP FILTER -->
+      <section class="tab-pane" id="tab-audio">
+        <div class="page-header">
+          <div>
+            <div class="page-title">Ses & Uygulama Filtresi</div>
+            <div class="page-sub">Mikrofon açılmaz; doğrudan Windows ses çıkışı (WASAPI Loopback) lokal olarak analiz edilir.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Canlı Ses Seviyesi</div>
+          <div class="vu-track"><div class="vu-fill" id="vuFill"></div></div>
+          <div class="grid-3" style="font-size:12px; color:var(--muted);">
+            <div>Bass: <strong id="valBass" style="color:#fff">0%</strong></div>
+            <div>Mid: <strong id="valMid" style="color:#fff">0%</strong></div>
+            <div>Tiz: <strong id="valTreble" style="color:#fff">0%</strong></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Sadece Müzik Uygulamasını Dinle (App İzolasyonu)</div>
+          <div class="card-desc">Discord sohbeti veya oyun sesleri görselleştiriciyi tetiklemesin istiyorsan buradan filtrele.</div>
+
+          <div class="grid-3" id="filterModeGrid">
+            <button class="chip" data-fmode="all">Tüm Sistem Sesi</button>
+            <button class="chip" data-fmode="smtc">Otomatik (Çalan Medya)</button>
+            <button class="chip" data-fmode="custom">Özel Uygulama Seç</button>
+          </div>
+
+          <div id="customAppBox" style="display:none; flex-direction:column; gap:10px; padding-top:6px;">
+            <div class="row">
+              <span class="label">Uygulama Süreç Adı</span>
+              <input type="text" id="audio_appFilterTarget" placeholder="Örn: Spotify, chrome, vlc" style="width:240px;" />
+            </div>
+            <div>
+              <div class="label-sub" style="margin-bottom:6px;">Şu an ses üreten aktif uygulamalar (tıklayıp seç):</div>
+              <div class="swatch-row" id="activeAppsList"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: SYSTEM & PERFORMANCE -->
+      <section class="tab-pane" id="tab-system">
+        <div class="page-header">
+          <div>
+            <div class="page-title">Sistem & Performans</div>
+            <div class="page-sub">Windows 10 duvar kağıdı bağlantısı, akıllı uyku ve kısayol ayarları.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Masaüstü Yerleşimi & Ekran</div>
+          <div class="row">
+            <div>
+              <div class="label">Yerleşim Katmanı</div>
+              <div class="label-sub">Varsayılan olarak duvar kağıdı ile ikonların arasında şeffaf kalır.</div>
+            </div>
+            <select id="gen_placement">
+              <option value="wallpaper">Duvar Kağıdı Katmanı (İkonların Arkası)</option>
+              <option value="floating">Normal Arka Plan Penceresi</option>
+              <option value="topmost">Her Zaman Üstte (Tıklanamaz)</option>
+            </select>
+          </div>
+          <div class="row-col">
+            <span class="label">Gösterilecek Ekran</span>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;" id="sysMonitorBtns"></div>
+          </div>
+          <div class="row">
+            <div>
+              <div class="label">Duvar Kağıdı Bağlantı Durumu</div>
+              <div class="label-sub" id="wpStatusDetail">Kontrol ediliyor...</div>
+            </div>
+            <button class="btn btn-sm" id="btnReattach">Duvar Kağıdına Yeniden Bağla</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Performans & Akıllı Uyku</div>
+          <div class="row">
+            <div>
+              <div class="label">Akıllı Uyku Modu (Pause When Covered)</div>
+              <div class="label-sub">Tam ekran oyun, YouTube veya maksimize pencere varken çizimi durdurup CPU/GPU'yu sıfırlar.</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="gen_pauseWhenCovered" /><span class="slider"></span></label>
+          </div>
+          <div class="row">
+            <span class="label">Kare Hızı Sınırı (FPS)</span>
+            <select id="gen_fpsCap">
+              <option value="30">30 FPS (En düşük CPU)</option>
+              <option value="60">60 FPS (Önerilen)</option>
+              <option value="90">90 FPS (Akıcı)</option>
+            </select>
+          </div>
+          <div class="row">
+            <div>
+              <div class="label">Windows Açılışında Otomatik Başlat</div>
+              <div class="label-sub">PC açıldığında sessizce sistem tepsisinde başlar.</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="gen_launchAtLogin" /><span class="slider"></span></label>
+          </div>
+          <div class="row">
+            <div>
+              <div class="label">Uygulama Açılınca Ayarları Göster</div>
+              <div class="label-sub">Kapatırsan yalnızca sistem tepsisinde sessiz başlar.</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="gen_openSettingsOnLaunch" /><span class="slider"></span></label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Global Kısayollar</div>
+          <div class="row"><span class="label">Masaüstünü Göster / Gizle</span><span class="kbd">Ctrl + Alt + M</span></div>
+          <div class="row"><span class="label">Tam Ekran Gece Modu</span><span class="kbd">Ctrl + Alt + F</span></div>
+          <div class="row"><span class="label">Konum Düzenleme (Sürükle) Modu</span><span class="kbd">Ctrl + Alt + L</span></div>
+        </div>
+
+        <div class="card">
+          <div class="row">
+            <div>
+              <div class="card-title">Sıfırlama & Çıkış</div>
+              <div class="card-desc">Bu pencereyi çarpıdan kapatırsan AuraDesk sistem tepsisinde çalışmaya devam eder.</div>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn" id="btnResetAll">Varsayılana Sıfırla</button>
+              <button class="btn btn-danger" id="btnQuitApp">Tamamen Kapat</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="./engine.js"></script>
+  <script>
+    const { PaletteController, VisualizerRenderer, extractPaletteFromImage } = window.AuraEngine;
+
+    let settings = null;
+    let media = { active: false };
+    let runtime = {};
+    let latestAudio = { b: new Array(64).fill(0), bass: 0, mid: 0, treble: 0, peak: 0, beat: 0 };
+
+    const previewCanvas = document.getElementById('previewCanvas');
+    const pctx = previewCanvas.getContext('2d');
+    const palette = new PaletteController();
+    const viz = new VisualizerRenderer();
+    let albumImg = null;
+    let lastThumb = '';
+
+    // Tab navigation
+    document.querySelectorAll('.nav-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.tab-pane').forEach((p) => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+      });
+    });
+
+    function patch(obj) {
+      window.aura.updateSettings(obj);
+    }
+
+    function bindCheck(id, getter, setter) {
+      const el = document.getElementById(id);
+      el.addEventListener('change', () => patch(setter(el.checked)));
+      return (s) => { el.checked = !!getter(s); };
+    }
+
+    function bindRange(id, valId, format, getter, setter) {
+      const el = document.getElementById(id);
+      const valEl = document.getElementById(valId);
+      el.addEventListener('input', () => {
+        const v = parseFloat(el.value);
+        if (valEl) valEl.textContent = format(v);
+        patch(setter(v));
+      });
+      return (s) => {
+        const v = getter(s);
+        el.value = v;
+        if (valEl) valEl.textContent = format(v);
+      };
+    }
+
+    function bindSelect(id, getter, setter, numeric) {
+      const el = document.getElementById(id);
+      el.addEventListener('change', () => {
+        const v = numeric ? parseInt(el.value, 10) : el.value;
+        patch(setter(v));
+      });
+      return (s) => { el.value = String(getter(s)); };
+    }
+
+    const updaters = [
+      // Visualizer & Theme
+      bindCheck('viz_enabled', (s) => s.visualizer.enabled, (v) => ({ visualizer: { enabled: v } })),
+      bindCheck('viz_showAlbumArt', (s) => s.visualizer.showAlbumArt, (v) => ({ visualizer: { showAlbumArt: v } })),
+      bindCheck('theme_moodSync', (s) => s.theme.moodSync, (v) => ({ theme: { moodSync: v } })),
+      bindCheck('theme_screenGlow', (s) => s.theme.screenGlow, (v) => ({ theme: { screenGlow: v } })),
+      bindRange('theme_screenGlowIntensity', 'val_screenGlowIntensity', (v) => `${Math.round(v * 100)}%`,
+        (s) => s.theme.screenGlowIntensity, (v) => ({ theme: { screenGlowIntensity: v } })),
+      bindRange('viz_scale', 'val_viz_scale', (v) => `${v.toFixed(2)}×`,
+        (s) => s.visualizer.scale, (v) => ({ visualizer: { scale: v } })),
+      bindRange('viz_opacity', 'val_viz_opacity', (v) => `${Math.round(v * 100)}%`,
+        (s) => s.visualizer.opacity, (v) => ({ visualizer: { opacity: v } })),
+      bindRange('viz_sensitivity', 'val_viz_sensitivity', (v) => v.toFixed(2),
+        (s) => s.visualizer.sensitivity, (v) => ({ visualizer: { sensitivity: v } })),
+      bindRange('viz_smoothing', 'val_viz_smoothing', (v) => `${Math.round(v * 100)}%`,
+        (s) => s.visualizer.smoothing, (v) => ({ visualizer: { smoothing: v } })),
+      bindRange('viz_density', 'val_viz_density', (v) => String(Math.round(v)),
+        (s) => s.visualizer.density, (v) => ({ visualizer: { density: Math.round(v) } })),
+      bindRange('viz_glow', 'val_viz_glow', (v) => `${Math.round(v * 100)}%`,
+        (s) => s.visualizer.glow, (v) => ({ visualizer: { glow: v } })),
+      bindRange('viz_backdrop', 'val_viz_backdrop', (v) => `${Math.round(v * 100)}%`,
+        (s) => s.visualizer.backdrop, (v) => ({ visualizer: { backdrop: v } })),
+      bindRange('viz_x', 'val_viz_x', (v) => `${Math.round(v * 100)}%`,
+        (s) => s.visualizer.x, (v) => ({ visualizer: { x: v } })),
+      bindRange('viz_y', 'val_viz_y', (v) => `${Math.round(v * 100)}%`,
+        (s) => s.visualizer.y, (v) => ({ visualizer: { y: v } })),
+
+      // Clock
+      bindCheck('clock_enabled', (s) => s.clock.enabled, (v) => ({ clock: { enabled: v } })),
+      bindCheck('clock_use24h', (s) => s.clock.use24h, (v) => ({ clock: { use24h: v } })),
+      bindCheck('clock_showSeconds', (s) => s.clock.showSeconds, (v) => ({ clock: { showSeconds: v } })),
+      bindCheck('clock_showDate', (s) => s.clock.showDate, (v) => ({ clock: { showDate: v } })),
+      bindCheck('clock_useThemeColor', (s) => s.clock.useThemeColor, (v) => ({ clock: { useThemeColor: v } })),
+      bindRange('clock_scale', 'val_clock_scale', (v) => `${v.toFixed(2)}×`,
+        (s) => s.clock.scale, (v) => ({ clock: { scale: v } })),
+      bindRange('clock_opacity', 'val_clock_opacity', (v) => `${Math.round(v * 100)}%`,
+        (s) => s.clock.opacity, (v) => ({ clock: { opacity: v } })),
+      bindRange('clock_x', 'val_clock_x', (v) => `${Math.round(v * 100)}%`,
+        (s) => s.clock.x, (v) => ({ clock: { x: v } })),
+      bindRange('clock_y', 'val_clock_y', (v) => `${Math.round(v * 100)}%`,
+        (s) => s.clock.y, (v) => ({ clock: { y: v } })),
+
+      // Now Playing
+      bindCheck('np_enabled', (s) => s.nowPlaying.enabled, (v) => ({ nowPlaying: { enabled: v } })),
+      bindCheck('np_albumGlow', (s) => s.nowPlaying.albumGlow, (v) => ({ nowPlaying: { albumGlow: v } })),
+      bindRange('np_scale', 'val_np_scale', (v) => `${v.toFixed(2)}×`,
+        (s) => s.nowPlaying.scale, (v) => ({ nowPlaying: { scale: v } })),
+      bindRange('np_backdrop', 'val_np_backdrop', (v) => `${Math.round(v * 100)}%`,
+        (s) => s.nowPlaying.backdrop, (v) => ({ nowPlaying: { backdrop: v } })),
+      bindRange('np_x', 'val_np_x', (v) => `${Math.round(v * 100)}%`,
+        (s) => s.nowPlaying.x, (v) => ({ nowPlaying: { x: v } })),
+      bindRange('np_y', 'val_np_y', (v) => `${Math.round(v * 100)}%`,
+        (s) => s.nowPlaying.y, (v) => ({ nowPlaying: { y: v } })),
+
+      // Lyrics
+      bindCheck('lyrics_enabled', (s) => s.lyrics.enabled, (v) => ({ lyrics: { enabled: v } })),
+      bindCheck('lyrics_fetchOnline', (s) => s.lyrics.fetchOnline, (v) => ({ lyrics: { fetchOnline: v } })),
+      bindRange('lyrics_scale', 'val_lyrics_scale', (v) => `${v.toFixed(2)}×`,
+        (s) => s.lyrics.scale, (v) => ({ lyrics: { scale: v } })),
+      bindRange('lyrics_offsetMs', 'val_lyrics_offset', (v) => `${v > 0 ? '+' : ''}${Math.round(v)} ms`,
+        (s) => s.lyrics.offsetMs, (v) => ({ lyrics: { offsetMs: Math.round(v) } })),
+      bindRange('lyrics_x', 'val_lyrics_x', (v) => `${Math.round(v * 100)}%`,
+        (s) => s.lyrics.x, (v) => ({ lyrics: { x: v } })),
+      bindRange('lyrics_y', 'val_lyrics_y', (v) => `${Math.round(v * 100)}%`,
+        (s) => s.lyrics.y, (v) => ({ lyrics: { y: v } })),
+
+      // Idle & Night
+      bindCheck('idle_enabled', (s) => s.idle.enabled, (v) => ({ idle: { enabled: v } })),
+      bindRange('idle_delaySec', 'val_idle_delaySec', (v) => `${Math.round(v)} sn`,
+        (s) => s.idle.delaySec, (v) => ({ idle: { delaySec: Math.round(v) } })),
+      bindCheck('idle_hideVisualizer', (s) => s.idle.hideVisualizer, (v) => ({ idle: { hideVisualizer: v } })),
+      bindCheck('idle_hideNowPlaying', (s) => s.idle.hideNowPlaying, (v) => ({ idle: { hideNowPlaying: v } })),
+      bindCheck('idle_hideLyrics', (s) => s.idle.hideLyrics, (v) => ({ idle: { hideLyrics: v } })),
+      bindCheck('idle_keepClock', (s) => s.idle.keepClock, (v) => ({ idle: { keepClock: v } })),
+      bindSelect('night_style', (s) => s.nightMode.style, (v) => ({ nightMode: { style: v } })),
+      bindCheck('night_ambientBackdrop', (s) => s.nightMode.ambientBackdrop, (v) => ({ nightMode: { ambientBackdrop: v } })),
+      bindCheck('night_showLyrics', (s) => s.nightMode.showLyrics, (v) => ({ nightMode: { showLyrics: v } })),
+      bindCheck('night_showClock', (s) => s.nightMode.showClock, (v) => ({ nightMode: { showClock: v } })),
+
+      // System
+      bindSelect('gen_placement', (s) => s.general.placement, (v) => ({ general: { placement: v } })),
+      bindCheck('gen_pauseWhenCovered', (s) => s.general.pauseWhenCovered, (v) => ({ general: { pauseWhenCovered: v } })),
+      bindSelect('gen_fpsCap', (s) => s.general.fpsCap, (v) => ({ general: { fpsCap: v } }), true),
+      bindCheck('gen_launchAtLogin', (s) => s.general.launchAtLogin, (v) => ({ general: { launchAtLogin: v } })),
+      bindCheck('gen_openSettingsOnLaunch', (s) => s.general.openSettingsOnLaunch, (v) => ({ general: { openSettingsOnLaunch: v } }))
+    ];
+
+    // Chip groups
+    document.querySelectorAll('#vizStyleGrid .chip').forEach((el) => {
+      el.onclick = () => patch({ visualizer: { style: el.dataset.style } });
+    });
+    document.querySelectorAll('#themeSwatches .swatch').forEach((el) => {
+      el.onclick = () => {
+        const preset = el.dataset.preset;
+        patch({ theme: { preset, moodSync: false } });
+      };
+    });
+    document.getElementById('theme_customColor').addEventListener('input', (e) => {
+      patch({ theme: { preset: 'custom', customColor: e.target.value, moodSync: false } });
+    });
+    document.querySelectorAll('#clockStyleGrid .chip').forEach((el) => {
+      el.onclick = () => patch({ clock: { style: el.dataset.cstyle } });
+    });
+    document.querySelectorAll('#npLayoutGrid .chip').forEach((el) => {
+      el.onclick = () => patch({ nowPlaying: { layout: el.dataset.nplayout } });
+    });
+    document.querySelectorAll('#lyricsStyleGrid .chip').forEach((el) => {
+      el.onclick = () => patch({ lyrics: { style: el.dataset.lstyle } });
+    });
+    document.querySelectorAll('#filterModeGrid .chip').forEach((el) => {
+      el.onclick = () => patch({ audio: { appFilterMode: el.dataset.fmode } });
+    });
+    document.getElementById('audio_appFilterTarget').addEventListener('change', (e) => {
+      patch({ audio: { appFilterTarget: e.target.value.trim(), appFilterMode: 'custom' } });
+    });
+
+    // Quick layout presets
+    document.getElementById('presetTopRight').onclick = () => patch({
+      clock: { x: 0.85, y: 0.10 }, visualizer: { x: 0.85, y: 0.30 }, nowPlaying: { x: 0.85, y: 0.49 }, lyrics: { x: 0.50, y: 0.85 }
+    });
+    document.getElementById('presetCenter').onclick = () => patch({
+      clock: { x: 0.50, y: 0.14 }, visualizer: { x: 0.50, y: 0.46 }, nowPlaying: { x: 0.50, y: 0.68 }, lyrics: { x: 0.50, y: 0.84 }
+    });
+    document.getElementById('presetTopLeft').onclick = () => patch({
+      clock: { x: 0.15, y: 0.10 }, visualizer: { x: 0.15, y: 0.30 }, nowPlaying: { x: 0.15, y: 0.49 }, lyrics: { x: 0.50, y: 0.85 }
+    });
+    document.getElementById('presetBottomRight').onclick = () => patch({
+      clock: { x: 0.85, y: 0.12 }, visualizer: { x: 0.84, y: 0.72 }, nowPlaying: { x: 0.84, y: 0.89 }, lyrics: { x: 0.44, y: 0.85 }
+    });
+
+    // Action buttons
+    document.getElementById('btnEditLayout').onclick = () => window.aura.setEditMode(!runtime.editMode);
+    document.getElementById('btnNightMode').onclick = () => window.aura.toggleNightMode();
+    document.getElementById('btnOpenNight2').onclick = () => window.aura.toggleNightMode(true);
+    document.getElementById('btnToggleVis').onclick = () => window.aura.toggleVisibility();
+    document.getElementById('btnReattach').onclick = () => window.aura.reattachWallpaper();
+    document.getElementById('btnClearLyrics').onclick = () => window.aura.clearLyricsCache();
+    document.getElementById('btnResetAll').onclick = () => window.aura.resetSettings();
+    document.getElementById('btnQuitApp').onclick = () => window.aura.quitApp();
+
+    document.getElementById('mcPrev').onclick = () => window.aura.mediaControl('prev');
+    document.getElementById('mcPlay').onclick = () => window.aura.mediaControl('toggle');
+    document.getElementById('mcNext').onclick = () => window.aura.mediaControl('next');
+
+    function syncUiFromSettings(s) {
+      settings = s;
+      for (const fn of updaters) fn(s);
+
+      document.querySelectorAll('#vizStyleGrid .chip').forEach((el) =>
+        el.classList.toggle('active', el.dataset.style === s.visualizer.style));
+      document.querySelectorAll('#themeSwatches .swatch').forEach((el) =>
+        el.classList.toggle('active', !s.theme.moodSync && el.dataset.preset === s.theme.preset));
+      document.getElementById('theme_customColor').value = s.theme.customColor || '#7c5cff';
+      document.getElementById('screenGlowRow').style.display = s.theme.screenGlow ? 'flex' : 'none';
+
+      document.querySelectorAll('#clockStyleGrid .chip').forEach((el) =>
+        el.classList.toggle('active', el.dataset.cstyle === s.clock.style));
+      document.querySelectorAll('#npLayoutGrid .chip').forEach((el) =>
+        el.classList.toggle('active', el.dataset.nplayout === s.nowPlaying.layout));
+      document.querySelectorAll('#lyricsStyleGrid .chip').forEach((el) =>
+        el.classList.toggle('active', el.dataset.lstyle === s.lyrics.style));
+      document.querySelectorAll('#filterModeGrid .chip').forEach((el) =>
+        el.classList.toggle('active', el.dataset.fmode === s.audio.appFilterMode));
+
+      document.getElementById('customAppBox').style.display = s.audio.appFilterMode === 'custom' ? 'flex' : 'none';
+      document.getElementById('audio_appFilterTarget').value = s.audio.appFilterTarget || '';
+
+      document.getElementById('btnToggleVis').textContent = s.general.visible ? '👁️ Masaüstünü Gizle' : '👁️ Masaüstünü Göster';
+      renderMonitorButtons();
+    }
+
+    let lastMonitorsSig = '';
+    function renderMonitorButtons() {
+      const mons = (runtime && runtime.monitors) || [];
+      if (mons.length === 0) return;
+      const curIdx = settings ? settings.general.monitorIndex : 0;
+      const sig = JSON.stringify(mons.map((m) => [m.index, m.label])) + '|' + curIdx;
+      if (sig === lastMonitorsSig) return;
+      lastMonitorsSig = sig;
+
+      for (const id of ['quickMonitorBtns', 'sysMonitorBtns']) {
+        const container = document.getElementById(id);
+        if (!container) continue;
+        container.innerHTML = '';
+        mons.forEach((m) => {
+          const btn = document.createElement('button');
+          btn.className = 'chip' + (curIdx === m.index ? ' active' : '');
+          btn.style.padding = '6px 12px';
+          btn.textContent = m.label;
+          btn.onclick = () => patch({ general: { monitorIndex: m.index } });
+          container.appendChild(btn);
+        });
+      }
+    }
+
+    function syncRuntime(rt) {
+      runtime = rt || {};
+      const dot = document.getElementById('statusDot');
+      const txt = document.getElementById('statusText');
+      const wpDetail = document.getElementById('wpStatusDetail');
+      const editBtn = document.getElementById('btnEditLayout');
+
+      editBtn.textContent = runtime.editMode ? '🔒 Konumu Kilitle' : '✋ Masaüstünde Sürükle';
+
+      if (!runtime.helperConnected) {
+        dot.className = 'dot warn';
+        txt.textContent = 'Ses motoru başlatılıyor...';
+      } else if (runtime.audioPaused) {
+        dot.className = 'dot warn';
+        txt.textContent = 'Akıllı Uyku (Masaüstü Kapalı)';
+      } else if (runtime.wallpaperAttached) {
+        dot.className = 'dot';
+        txt.textContent = 'Duvar Kağıdına Bağlı';
+      } else {
+        dot.className = 'dot';
+        txt.textContent = 'Aktif (Yüzen Mod)';
+      }
+
+      wpDetail.textContent = runtime.wallpaperAttached
+        ? 'WorkerW duvar kağıdı katmanına bağlı — ikonlar üstte, duvar kağıdın korunuyor.'
+        : (settings && settings.general.placement === 'wallpaper'
+          ? 'Yeniden bağlanmayı bekliyor...'
+          : 'Seçili yerleşim modu: ' + (settings ? settings.general.placement : ''));
+
+      renderMonitorButtons();
+
+      // Active audio apps chips
+      const appsBox = document.getElementById('activeAppsList');
+      const apps = runtime.activeAudioApps || [];
+      if (apps.length === 0) {
+        appsBox.innerHTML = '<span class="label-sub">Henüz aktif ses uygulaması tespit edilmedi.</span>';
+      } else {
+        appsBox.innerHTML = '';
+        apps.forEach((name) => {
+          const b = document.createElement('button');
+          b.className = 'chip' + (settings && settings.audio.appFilterTarget.toLowerCase() === name.toLowerCase() ? ' active' : '');
+          b.style.padding = '5px 10px';
+          b.textContent = name;
+          b.onclick = () => patch({ audio: { appFilterMode: 'custom', appFilterTarget: name } });
+          appsBox.appendChild(b);
+        });
+      }
+    }
+
+    function syncMedia(m) {
+      media = m || { active: false };
+      document.getElementById('previewTrack').textContent = media.active
+        ? `${media.title || 'Bilinmeyen'} — ${media.artist || ''} (${media.appId || ''})`
+        : 'Müzik bekleniyor (Spotify / YouTube / VLC)...';
+      if (media.thumbnail && media.thumbnail !== lastThumb) {
+        lastThumb = media.thumbnail;
+        const img = new Image();
+        img.onload = () => {
+          albumImg = img;
+          palette.setAlbumPalette(extractPaletteFromImage(img));
+        };
+        img.src = lastThumb;
+      } else if (!media.thumbnail) {
+        lastThumb = '';
+        albumImg = null;
+        palette.setAlbumPalette(null);
+      }
+    }
+
+    function syncLyricsStatus(l) {
+      const el = document.getElementById('lyricsStatus');
+      if (!l || !l.found) el.textContent = 'Söz durumu: Bu parça için senkron söz bulunamadı.';
+      else if (l.synced) el.textContent = `Söz durumu: ${l.lines.length} senkron satır yüklendi (çevrimdışı önbelleğe alındı).`;
+      else el.textContent = 'Söz durumu: Yalnızca düz metin bulundu (zaman damgasız).';
+    }
+
+    // Live preview canvas loop
+    function resizePreview() {
+      const rect = previewCanvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      previewCanvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      previewCanvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizePreview);
+
+    let lastTs = performance.now();
+    function previewLoop(now) {
+      requestAnimationFrame(previewLoop);
+      if (!settings) return;
+      const dt = Math.min(0.1, (now - lastTs) / 1000);
+      lastTs = now;
+
+      const rect = previewCanvas.getBoundingClientRect();
+      if (rect.width < 10) return;
+
+      // Demo synthetic wave if system is completely silent so user can still preview styles!
+      let audioInput = latestAudio;
+      const isSilent = (latestAudio.peak || 0) < 0.004;
+      if (isSilent) {
+        const t = now * 0.0022;
+        const synth = new Array(64);
+        for (let i = 0; i < 64; i++) {
+          const wave = Math.sin(t + i * 0.22) * 0.22 + Math.sin(t * 2.1 - i * 0.11) * 0.16 + 0.22;
+          synth[i] = Math.max(0, Math.min(1, wave * (1 - i / 85))) * 520;
+        }
+        audioInput = { b: synth, bass: 0.25 + Math.sin(t * 1.5) * 0.12, mid: 0.22, treble: 0.16, beat: 0 };
+      }
+      document.getElementById('previewBadge').textContent = isSilent ? 'Önizleme (Sessiz • Demo Dalga)' : 'Canlı Sistem Sesi';
+
+      pctx.clearRect(0, 0, rect.width, rect.height);
+      palette.updateTarget(settings.theme);
+      palette.step(dt);
+      viz.updateAudio(audioInput, settings.visualizer, dt);
+      viz.draw(
+        pctx,
+        settings.visualizer.style,
+        rect.width / 2,
+        rect.height * 0.48,
+        56,
+        { ...settings.visualizer, scale: 1.0 },
+        audioInput,
+        palette,
+        albumImg,
+        !isSilent || !!(media && media.isPlaying),
+        dt
+      );
+    }
+
+    async function init() {
+      const state = await window.aura.getInitialState();
+      syncUiFromSettings(state.settings);
+      syncMedia(state.media);
+      syncLyricsStatus(state.lyrics);
+      syncRuntime(state.runtime);
+      resizePreview();
+
+      window.aura.onSettings(syncUiFromSettings);
+      window.aura.onMedia(syncMedia);
+      window.aura.onLyrics(syncLyricsStatus);
+      window.aura.onRuntime(syncRuntime);
+      window.aura.onAudio((a) => {
+        latestAudio = a;
+        const pct = Math.min(100, Math.round((a.peak || 0) * 140));
+        document.getElementById('vuFill').style.width = `${pct}%`;
+        document.getElementById('valBass').textContent = `${Math.round((a.bass || 0) * 100)}%`;
+        document.getElementById('valMid').textContent = `${Math.round((a.mid || 0) * 100)}%`;
+        document.getElementById('valTreble').textContent = `${Math.round((a.treble || 0) * 100)}%`;
+      });
+
+      requestAnimationFrame(previewLoop);
+    }
+
+    init();
+  </script>
+</body>
+</html>

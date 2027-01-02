@@ -1,6 +1,37 @@
+# Dependencies & build outputs
 node_modules/
+dist/
+build/
+out/
 native/AuraHelper.exe
+*.exe
+*.dll
+*.pdb
+
+# Secrets, keys & environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*secret*
+*credentials*
+
+# Local app settings, caches & databases
+settings.json
+lyrics-cache/
+*.db
+*.sqlite
+*.sqlite3
+*.cache
+
+# Logs & OS / editor files
 *.log
 npm-debug.log*
 .DS_Store
 Thumbs.db
+.vscode/
+.idea/
